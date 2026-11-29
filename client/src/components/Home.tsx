@@ -8,6 +8,7 @@ import { loadStreak } from "../lib/daily";
 import { openDailyRoom, dailyBoard, myDailyRun, type DailyBoard } from "../lib/wallDaily";
 import { t } from "../lib/locale";
 import LangSwitch from "./LangSwitch";
+import FamilyHanukkah from "./FamilyHanukkah";
 
 /**
  * מסך הבית — "אלבום המדבקות קם לחיים" 🎪
@@ -203,6 +204,8 @@ export default function Home() {
           ))}
         </div>
       )}
+
+      <FamilyHanukkah />
 
       <p className="sub home-foot">{t("app.foot")}</p>
     </main>
