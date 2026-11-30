@@ -7,11 +7,14 @@ import { unlockAudio, Sfx, vibrate } from "../lib/audio";
 import { armPhone } from "../lib/sensors";
 import { track, trackOnce, entrySource, bumpGamesTotal } from "../lib/analytics";
 import { setGround } from "../lib/ground";
+import { createLossWatch, osFamily } from "../lib/netLoss";
 import QRCodeView from "./QRCodeView";
 import Ceremony from "./Ceremony";
 import { GAME_VIEWS, GAME_COLORS, GameHub } from "../games/registry";
 import { t, lt, has, gameText, optText, roomUrl, currentLang } from "../lib/locale";
 import { useNs } from "../lib/useNs";
+
+const OS = typeof navigator === "undefined" ? "other" : osFamily(navigator.userAgent);
 
 /** מזהה צבעוני שקט — במקום בחירת אווטר (הקהל מבוגר, לא צריך חיות) */
 const DOT_EMOJIS = ["🔵", "🟣", "🟢", "🟡", "🟠", "🔴", "🟤", "⚪", "🟦", "🟪", "🟩", "🟨"];
@@ -37,6 +40,7 @@ export default function Room({ code }: { code: string }) {
   const [toast, setToast] = useState("");
   const [fatal, setFatal] = useState("");
   const connRef = useRef<Connection | null>(null);
+  const lossRef = useRef<ReturnType<typeof createLossWatch> | null>(null);
   const roomRef = useRef<RoomSnapshot | null>(null);
   const leavingRef = useRef(false); // סגירה מכוונת (עזיבה/ניווט) — לא ניתוק רשת
   const hub = useMemo(() => new GameHub(), []);
@@ -57,6 +61,14 @@ export default function Room({ code }: { code: string }) {
     localStorage.setItem("larik-name", name);
     localStorage.setItem("larik-emoji", emoji);
 
+    const lossWatch = createLossWatch((event, extra) => {
+      const r = roomRef.current;
+      if (leavingRef.current || !r) return;
+      const params = { phase: r.phase, game_id: r.gameId ?? "", os: OS, ...extra };
+      if (event === "connection_lost") trackOnce(`lost-${code}`, event, params);
+      else track(event, params);
+    });
+    lossRef.current = lossWatch;
     const conn = new Connection(defaultServerUrl(), code, {
       onWelcome: (pid, r) => {
         // ה-welcome הראשון = הצטרפות אמיתית (השרת אישר). מכאן יודעים אם אני המארח ומאיפה הגעתי
@@ -77,12 +89,13 @@ export default function Room({ code }: { code: string }) {
       // שגיאה לפני שנכנסנו לחדר (קוד שגוי / חדר שנסגר) = מסך שגיאה עם דרך חזרה, לא ספינר נצחי
       onError: (m) => {
         const txt = lt(m); // מפתח+פרמטרים מהשרת → טקסט בשפת הטלפון
-        if (!roomRef.current) { track("join_failed", { via: entrySource(), reason: typeof m === "string" ? (m || "not_found") : m.k }); setFatal(txt || t("lobby.room_not_found")); }
+        if (!roomRef.current) { track("join_failed", { via: entrySource(), reason: typeof m === "string" ? (m || "not_found") : m.k, os: OS }); setFatal(txt || t("lobby.room_not_found")); }
         else showToast(txt);
       },
       onStatus: (s) => {
-        // ניתוק אחרי שכבר היינו בפנים — פעם אחת לחדר, שנדע כמה חדרים סובלים מרשת
-        if (s === "closed" && roomRef.current && !leavingRef.current) trackOnce(`lost-${code}`, "connection_lost", { phase: roomRef.current.phase, game_id: roomRef.current.gameId ?? "" });
+        // ניתוק אחרי שכבר היינו בפנים: חזרה תוך 15 שניות = connection_recovered, אחרת connection_lost (פעם אחת לחדר)
+        if (s === "closed" && roomRef.current && !leavingRef.current) lossWatch.closed();
+        else if (s === "open") lossWatch.open();
         setStatus(s);
       },
     });
@@ -92,7 +105,7 @@ export default function Room({ code }: { code: string }) {
     setStage("in");
   }
 
-  useEffect(() => () => { leavingRef.current = true; connRef.current?.close(); }, []);
+  useEffect(() => () => { leavingRef.current = true; lossRef.current?.stop(); connRef.current?.close(); }, []);
 
   // בין משחקים מנקים הודעות שמורות — שלא יזלגו למשחק הבא
   const phase = room?.phase;
