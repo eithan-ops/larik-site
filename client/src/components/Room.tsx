@@ -9,6 +9,7 @@ import { track, trackOnce, entrySource, bumpGamesTotal } from "../lib/analytics"
 import { setGround } from "../lib/ground";
 import { createLossWatch, osFamily } from "../lib/netLoss";
 import QRCodeView from "./QRCodeView";
+import LegalLinks from "./LegalLinks";
 import Ceremony from "./Ceremony";
 import { GAME_VIEWS, GAME_COLORS, GameHub } from "../games/registry";
 import { t, lt, has, gameText, optText, roomUrl, currentLang } from "../lib/locale";
@@ -218,6 +219,7 @@ export default function Room({ code }: { code: string }) {
             {t("lobby.ios_note")}
           </p>
         </form>
+        <LegalLinks />
       </main>
     );
   }
@@ -664,6 +666,7 @@ function AiDeckPanel({ current, onDeck }: {
           {busy ? "🪄..." : t("deck.create")}
         </button>
       </div>
+      <p className="sub ai-topic-note" style={{ fontSize: 11.5, marginTop: 6 }}>{t("ai.topic_note")}</p>
       {busy && <p className="sub pulse" style={{ fontSize: 12, marginTop: 8, textAlign: "center" }}>{t("deck.cooking")}</p>}
       {err && <p className="sub" style={{ fontSize: 12, marginTop: 8, color: "#ff8a8a", fontWeight: 700, textAlign: "center" }}>{err}</p>}
     </div>
