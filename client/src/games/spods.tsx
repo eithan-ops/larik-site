@@ -380,6 +380,7 @@ function AiKit({ kit, onKit }: { kit?: SpCustomMove[]; onKit: (moves: SpCustomMo
         <input className="input" value={topic} placeholder={t("spods.ai.ph")} maxLength={120} onChange={(e) => setTopic(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void build(); }} />
         <button className="btn gold" disabled={busy || topic.trim().length < 3} onClick={() => void build()}>{busy ? t("spods.ai.building") : t("spods.ai.build")}</button>
       </div>}
+      {avail && <p className="sub ai-topic-note" style={{ fontSize: 11.5, marginTop: 6 }}>{t("ai.topic_note")}</p>}
       {err && <p className="sub" style={{ color: "var(--danger, #ff6b6b)" }}>{err}</p>}
       {kit && <div className="sp-ai-kit">
         <div className="sub" style={{ fontSize: 12 }}>{t("spods.ai.ready", { n: kit.length })}</div>

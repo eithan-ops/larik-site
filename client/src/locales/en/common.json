@@ -527,5 +527,9 @@
   "meta.room_desc": "Tap to join the game — no app, no sign-up. Your phone is the controller.",
   "meta.daily": "🧠 Daily trivia — LARIK",
   "meta.daily_desc": "New questions every day, a streak to keep and a score to share. No app, no sign-up.",
-  "meta.daily_short": "Daily"
+  "meta.daily_short": "Daily",
+  "legal.privacy": "Privacy",
+  "legal.terms": "Terms",
+  "legal.a11y": "Accessibility",
+  "ai.topic_note": "The topic is sent to an AI service to build questions. Don't write full names, phone numbers or personal details."
 }

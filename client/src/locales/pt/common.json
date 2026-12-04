@@ -527,5 +527,9 @@
   "meta.room_desc": "Toque para entrar no jogo: sem app e sem cadastro. Seu celular é o controle.",
   "meta.daily": "🧠 Trivia do dia — LARIK",
   "meta.daily_desc": "Perguntas novas todo dia, uma sequência para manter e um resultado para compartilhar. Sem app, sem cadastro.",
-  "meta.daily_short": "Diária"
+  "meta.daily_short": "Diária",
+  "legal.privacy": "Privacidade",
+  "legal.terms": "Termos",
+  "legal.a11y": "Acessibilidade",
+  "ai.topic_note": "O tema é enviado a um serviço de IA para criar perguntas. Não escreva nomes completos, telefones nem dados pessoais."
 }
