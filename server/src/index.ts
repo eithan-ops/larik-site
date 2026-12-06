@@ -13,7 +13,7 @@ import { randomUUID } from "crypto";
 import { RoomManager, Transport } from "./engine";
 import { Groups } from "./groups";
 import { generateAiDeck, generateSpKit, aiDeckAvailable, askModel } from "./aideck";
-import { getStore } from "./store";
+import { getStore, applyRetentionBackfill } from "./store";
 import { getTriviaBank } from "./triviaBank";
 import { WallDaily, dailyDate, dailySeed } from "./wallDaily";
 import { statRoomCreated, statPlayerJoined, statGameStarted, statConcurrent, statsPage, STATS_KEY, stats } from "./stats";
@@ -611,4 +611,6 @@ process.on("unhandledRejection", (e) => console.error("[unhandled]", e));
 http.listen(PORT, () => {
   console.log(`⚡ LARIK Games server on http://localhost:${PORT}`);
   console.log(`   client dist: ${existsSync(CLIENT_DIST) ? CLIENT_DIST : "(לא נבנה עדיין)"}`);
+  // תקופות השמירה ממדיניות הפרטיות — גם למפתחות שנכתבו לפני שהיה TTL
+  applyRetentionBackfill().catch((e) => console.warn("[store] backfill TTL נכשל:", (e as Error).message));
 });

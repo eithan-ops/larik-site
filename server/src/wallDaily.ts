@@ -11,7 +11,7 @@
  * לזיוף מהלקוח. זה מה שהופך אותה למשהו ששווה להשוות בו.
  */
 import type { Store } from "./store";
-import { getStore } from "./store";
+import { getStore, RETENTION } from "./store";
 
 export interface DailyEntry {
   name: string;
@@ -87,7 +87,7 @@ export class WallDaily {
   }
 
   private async save(date: string, b: DailyBoard) {
-    try { await this.store.put(key(date, this.game), b); }
+    try { await this.store.put(key(date, this.game), b, { ttlSec: RETENTION.dailySec }); }
     catch { /* לא נשמר — הריצה עדיין נספרה בזיכרון של הבקשה */ }
   }
 }

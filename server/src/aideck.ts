@@ -2,21 +2,22 @@
  * חפיסה אישית ✨ — יצירת חפיסת קלפים בהתאמה אישית עם LLM (בזמן ריצה, כמעט בחינם).
  *
  * העיקרון (ממסמך האיפיון): קריאת LLM אחת לחפיסה שלמה. שרשרת ספקים חינמיים:
- *   Gemini Flash-Lite (העברית הכי טובה בשכבת החינם) → Groq (Llama) כגיבוי.
+ *   Groq (Llama) בלבד. Gemini הוסר ב-6.12.2026: תנאי ה-Gemini API אוסרים שירות
+ *   שקטינים צפויים להשתמש בו, ולאריק הוא לכל המשפחה (Legal, t-cto-larik-ai-groq-only).
+ *   אם Groq נכשל — שגיאה רגילה, בלי ספק גיבוי.
  * המפתחות לעולם לא מגיעים ללקוח — הכול דרך הפרוקסי הזה.
  *
- * הפעלה: להגדיר ב-Render משתני סביבה GEMINI_API_KEY ו/או GROQ_API_KEY.
+ * הפעלה: להגדיר ב-Render משתנה סביבה GROQ_API_KEY. GEMINI_API_KEY לא נקרא יותר.
  * בלי מפתחות — ה-endpoint מחזיר 503 והלקוח פשוט לא מציג את האופציה כזמינה.
  */
 
 import { LANG_NAMES, asLang, type Lang } from "../../shared/i18n";
 import { spCleanKit, SP_KIT_MAX, type SpCustomMove } from "../../shared/spods";
 
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
 const GROQ_MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
 
 export function aiDeckAvailable(): boolean {
-  return !!(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY);
+  return !!process.env.GROQ_API_KEY;
 }
 
 /* ---------- מטמון + הגבלת קצב ---------- */
@@ -91,26 +92,6 @@ function parseCards(text: string): string[] {
 }
 
 /* ---------- ספקים ---------- */
-async function askGemini(prompt: string, maxTokens = 1200): Promise<string> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("no gemini key");
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${key}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.9, maxOutputTokens: maxTokens },
-      }),
-      signal: AbortSignal.timeout(maxTokens > 2000 ? 60_000 : 20_000),
-    },
-  );
-  if (!res.ok) throw new Error(`gemini ${res.status}`);
-  const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-  return data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
-}
-
 async function askGroq(prompt: string, maxTokens = 1200): Promise<string> {
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new Error("no groq key");
@@ -131,12 +112,11 @@ async function askGroq(prompt: string, maxTokens = 1200): Promise<string> {
 }
 
 /**
- * שאילתה גנרית למודל — Gemini ואם הוא נופל אז Groq.
+ * שאילתה גנרית למודל (Groq).
  * חשוף כדי שמפעל השאלות ישתמש באותם מפתחות ובאותה נפילה, במקום לשכפל.
  */
 export async function askModel(prompt: string, maxTokens = 1200): Promise<string> {
-  try { return await askGemini(prompt, maxTokens); }
-  catch { return await askGroq(prompt, maxTokens); }
+  return askGroq(prompt, maxTokens);
 }
 
 /* ---------- ה-API ---------- */
@@ -159,12 +139,7 @@ export async function generateAiDeck(rawTopic: string, ip: string, lang = "he"):
 
   const prompt = buildPrompt(topic, lang);
   let cards: string[] = [];
-  for (const provider of [askGemini, askGroq]) {
-    try {
-      cards = parseCards(await provider(prompt));
-      if (cards.length >= 10) break;
-    } catch { /* עוברים לספק הבא */ }
-  }
+  try { cards = parseCards(await askGroq(prompt)); } catch { /* שגיאה רגילה למטה */ }
   if (cards.length < 10) return { status: 502, body: { error: "deck.err.confused" } };
 
   cards = cards.slice(0, 30);
@@ -207,9 +182,7 @@ export async function generateSpKit(rawTopic: string, ip: string, lang = "he"): 
   if (!rateOk(ip)) return { status: 429, body: { error: "deck.err.rate" } };
   const prompt = buildKitPrompt(topic, lang);
   let moves: SpCustomMove[] = [];
-  for (const provider of [askGemini, askGroq]) {
-    try { moves = parseKit(await provider(prompt, 900)); if (moves.length >= 4) break; } catch { /* הספק הבא */ }
-  }
+  try { moves = parseKit(await askGroq(prompt, 900)); } catch { /* שגיאה רגילה למטה */ }
   if (moves.length < 4) return { status: 502, body: { error: "deck.err.confused" } };
   moves = moves.slice(0, SP_KIT_MAX);
   if (kitCache.size >= CACHE_MAX) kitCache.delete(kitCache.keys().next().value!);
