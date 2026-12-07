@@ -14,6 +14,10 @@ export function createShow(ctx: GameCtx): GameInstance {
   let current: { fx: ShowFx; text?: string; bpm?: number; color?: string; anchor?: number; shape?: ShowShape } = { fx: "candles", shape: "full" };
   let dim = 1; // עוצמה ראשית (Grand Master) — נשמרת כדי לשחזר למצטרפים
   let over = false;
+  // המופע לא נגמר מעצמו: המפעיל יוצא ב"סיום משחק" (back_to_lobby). בלי סבב שהושלם,
+  // הלקוח סופר את זה כ-game_aborted אצל כל טלפון בקהל. ניפוח כזה הקפיץ את "נטישה"
+  // בחנוכה. האפקט הראשון שהמפעיל מפעיל = המופע באמת רץ → סבב אחד שהושלם.
+  let ran = false;
 
   const isOperator = (pid: string) => ctx.players().find((p) => p.id === pid)?.isHost === true;
 
@@ -64,6 +68,7 @@ export function createShow(ctx: GameCtx): GameInstance {
       const m = d as ShowClientMsg;
       if (m.a === "sh_set") {
         if (!isOperator(pid)) return;
+        if (!ran) { ran = true; ctx.roundDone(); }
         fire(m.fx, (m.text ?? "").slice(0, 24), m.bpm, m.color, m.anchor, m.shape);
       } else if (m.a === "sh_dim") {
         // פיידר עוצמה ראשי — cue קצר, כל הקהל מתעמעם יחד
