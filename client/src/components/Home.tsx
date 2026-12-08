@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import LegalLinks from "./LegalLinks";
 import { navigate } from "../App";
 import { createRoom } from "../lib/connection";
 import { track } from "../lib/analytics";
@@ -208,6 +209,7 @@ export default function Home() {
       <FamilyHanukkah />
 
       <p className="sub home-foot">{t("app.foot")}</p>
+      <LegalLinks />
     </main>
   );
 }

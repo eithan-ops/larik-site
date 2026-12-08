@@ -24,9 +24,27 @@
 
 export type StoreKind = "supabase" | "upstash" | "libsql" | "memory";
 
+export interface PutOpts { ttlSec?: number }
+
+/**
+ * תקופות השמירה שהתחייבנו להן במדיניות הפרטיות (סעיף 6, Legal 4.12.2026).
+ * לשנות כאן = לשנות גם את /privacy.
+ */
+export const RETENTION = {
+  /** "החבורה שלנו" — 12 חודשים מהמשחק האחרון (כל משחק כותב את החבורה מחדש) */
+  groupSec: 365 * 24 * 3600,
+  /** טבלת האתגר היומי — 30 יום */
+  dailySec: 30 * 24 * 3600,
+} as const;
+
 export interface Store {
   get<T>(key: string): Promise<T | null>;
-  put<T>(key: string, value: T): Promise<void>;
+  /**
+   * `ttlSec` — תקופת שמירה: המפתח נמחק אוטומטית אחרי כך וכך שניות מהכתיבה האחרונה
+   * (כל כתיבה מחדשת את הספירה). נאכף ב-Upstash (SET … EX) ובזיכרון.
+   * ב-Supabase/libSQL אין TTL מובנה — שם זה מתעלם בשקט (לא בשימוש בפרודקשן, 6.12.2026).
+   */
+  put<T>(key: string, value: T, opts?: PutOpts): Promise<void>;
   /** כל המפתחות שמתחילים בקידומת — לעמודי סטטוס ולתחזוקה, לא לנתיב חם */
   list(prefix: string, limit?: number): Promise<string[]>;
   /**
@@ -50,15 +68,29 @@ class MemoryStore implements Store {
 
   readonly kind = "memory" as const;
   private map = new Map<string, string>();
+  private expires = new Map<string, number>();
+  constructor(private now: () => number = () => Date.now()) {}
+  private alive(key: string): boolean {
+    const at = this.expires.get(key);
+    if (at !== undefined && this.now() >= at) { this.map.delete(key); this.expires.delete(key); return false; }
+    return this.map.has(key);
+  }
   async get<T>(key: string): Promise<T | null> {
+    if (!this.alive(key)) return null;
     const raw = this.map.get(key);
     return raw === undefined ? null : (JSON.parse(raw) as T);
   }
-  async put<T>(key: string, value: T): Promise<void> {
+  async put<T>(key: string, value: T, opts?: PutOpts): Promise<void> {
     this.map.set(key, JSON.stringify(value));
+    if (opts?.ttlSec) this.expires.set(key, this.now() + opts.ttlSec * 1000);
+    else this.expires.delete(key);
   }
   async list(prefix: string, limit = 100): Promise<string[]> {
-    return [...this.map.keys()].filter((k) => k.startsWith(prefix)).sort().slice(0, limit);
+    return [...this.map.keys()].filter((k) => k.startsWith(prefix) && this.alive(k)).sort().slice(0, limit);
+  }
+  /** מרענן ערך שנקרא מהמסד בלי לגעת בתקופת השמירה שכבר נקבעה לו */
+  refresh<T>(key: string, value: T): void {
+    this.map.set(key, JSON.stringify(value));
   }
 }
 
@@ -221,8 +253,30 @@ class UpstashStore implements Store {
     try { return JSON.parse(raw) as T; } catch { return null; }
   }
 
-  async put<T>(key: string, value: T): Promise<void> {
-    await this.cmd(["SET", key, JSON.stringify(value)]);
+  async put<T>(key: string, value: T, opts?: PutOpts): Promise<void> {
+    const ttl = opts?.ttlSec ? Math.max(1, Math.floor(opts.ttlSec)) : 0;
+    await this.cmd(ttl ? ["SET", key, JSON.stringify(value), "EX", ttl] : ["SET", key, JSON.stringify(value)]);
+  }
+
+  /**
+   * חד-פעמי, בהפעלה: מפתחות שנכתבו לפני שהיה TTL מקבלים את תקופת השמירה מעכשיו.
+   * לא מוחק שום דבר מיד — המחיקה הראשונה אפשרית רק `ttlSec` אחרי ההפעלה.
+   */
+  async backfillTtl(prefixMatch: string, ttlSec: number, maxKeys = 5000): Promise<number> {
+    let cursor = "0";
+    let seen = 0;
+    let set = 0;
+    do {
+      const [next, keys] = await this.cmd<[string, string[]]>(["SCAN", cursor, "MATCH", prefixMatch, "COUNT", 200]);
+      cursor = String(next);
+      for (const k of keys ?? []) {
+        if (++seen > maxKeys) return set;
+        // EXPIRE … NX: רק למפתח שאין לו עדיין TTL
+        const r = await this.cmd<number>(["EXPIRE", k, Math.floor(ttlSec), "NX"]);
+        if (r === 1) set++;
+      }
+    } while (cursor !== "0");
+    return set;
   }
 
   async list(prefix: string, limit = 100): Promise<string[]> {
@@ -242,18 +296,19 @@ class UpstashStore implements Store {
 class ResilientStore implements Store {
   readonly kind: StoreKind;
   private primary: Store;
-  private cache = new MemoryStore();
+  private cache: MemoryStore;
   private failures = 0;
 
-  constructor(primary: Store) {
+  constructor(primary: Store, now?: () => number) {
     this.primary = primary;
+    this.cache = new MemoryStore(now);
     this.kind = primary.kind;
   }
 
   async get<T>(key: string): Promise<T | null> {
     try {
       const v = await this.primary.get<T>(key);
-      if (v !== null) await this.cache.put(key, v);
+      if (v !== null) this.cache.refresh(key, v);
       return v ?? (await this.cache.get<T>(key));
     } catch (e) {
       this.note(e);
@@ -261,9 +316,16 @@ class ResilientStore implements Store {
     }
   }
 
-  async put<T>(key: string, value: T): Promise<void> {
-    await this.cache.put(key, value);
-    try { await this.primary.put(key, value); } catch (e) { this.note(e); }
+  async put<T>(key: string, value: T, opts?: PutOpts): Promise<void> {
+    await this.cache.put(key, value, opts);
+    try { await this.primary.put(key, value, opts); } catch (e) { this.note(e); }
+  }
+
+  /** ראו UpstashStore.backfillTtl. בשאר הספקים — אין מה לעשות. */
+  async backfillTtl(prefixMatch: string, ttlSec: number): Promise<number> {
+    const p = this.primary as Store & { backfillTtl?: (m: string, t: number) => Promise<number> };
+    if (!p.backfillTtl) return 0;
+    try { return await p.backfillTtl(prefixMatch, ttlSec); } catch (e) { this.note(e); return 0; }
   }
 
   async list(prefix: string, limit = 100): Promise<string[]> {
@@ -322,9 +384,21 @@ export function getStore(): Store {
   return instance;
 }
 
-/** לבדיקות: אחסון נקי בלי לגעת בסביבה */
-export function makeMemoryStore(): Store {
-  return new ResilientStore(new MemoryStore());
+/** לבדיקות: אחסון נקי בלי לגעת בסביבה (`now` — שעון מדומה לבדיקות TTL) */
+export function makeMemoryStore(now?: () => number): Store {
+  return new ResilientStore(new MemoryStore(now), now);
+}
+
+/**
+ * מריץ פעם אחת בהפעלת השרת: TTL למפתחות ישנים של חבורות וטבלאות יומיות.
+ * בלי await בנתיב חם; כשל רק נרשם ללוג.
+ */
+export async function applyRetentionBackfill(store: Store = getStore()): Promise<void> {
+  const s = store as Store & { backfillTtl?: (m: string, t: number) => Promise<number> };
+  if (!s.backfillTtl) return;
+  const groups = await s.backfillTtl("group:*", RETENTION.groupSec);
+  const daily = await s.backfillTtl("*:daily:*", RETENTION.dailySec);
+  if (groups || daily) console.log(`[store] תקופת שמירה הוחלה על מפתחות ישנים: חבורות ${groups}, טבלאות יומיות ${daily}`);
 }
 
 /** לבדיקות: אחסון שתמיד נכשל, כדי לוודא שהמוצר שורד מסד מת */

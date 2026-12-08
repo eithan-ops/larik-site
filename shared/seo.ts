@@ -66,6 +66,14 @@ export function langFromPath(pathname: string): Lang | null {
   return m && (LANGS as readonly string[]).includes(m[1]) ? (m[1] as Lang) : null;
 }
 
+/** הנתיבים שאפליקציית המשחקים מגישה להם את ה-shell — חייב להישאר מסונכרן עם הראוטר ב-client/src/App.tsx */
+export function isGamesAppPath(p: string): boolean {
+  return p === "/" || p === "/daily" || p === "/play" || p === "/mapper" || p === "/show"
+    || langFromPath(p) !== null
+    || /^\/r\/[A-Za-z]{4}$/.test(p)
+    || /^\/show\/[A-Za-z]{3,10}$/.test(p);
+}
+
 /** תגי hreflang לכל 7 הגרסאות + x-default — אותו בלוק בכל דף בית, לפי הדרישה של גוגל (הדדיות) */
 export function hreflangLinks(): string {
   const links = LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${homeUrl(l)}" />`);

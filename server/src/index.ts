@@ -13,13 +13,13 @@ import { randomUUID } from "crypto";
 import { RoomManager, Transport } from "./engine";
 import { Groups } from "./groups";
 import { generateAiDeck, generateSpKit, aiDeckAvailable, askModel } from "./aideck";
-import { getStore } from "./store";
+import { getStore, applyRetentionBackfill } from "./store";
 import { getTriviaBank } from "./triviaBank";
 import { WallDaily, dailyDate, dailySeed } from "./wallDaily";
 import { statRoomCreated, statPlayerJoined, statGameStarted, statConcurrent, statsPage, STATS_KEY, stats } from "./stats";
 import { CATALOG } from "../../shared/protocol";
 import { langForCountry, dirOf, asLang, LANGS, type Lang } from "../../shared/i18n";
-import { SEO, SITE, homeUrl, langFromPath, hreflangLinks } from "../../shared/seo";
+import { SEO, SITE, homeUrl, langFromPath, hreflangLinks, isGamesAppPath } from "../../shared/seo";
 import geoip from "geoip-country";
 import { createForehead } from "./games/forehead";
 import { createPods } from "./games/pods";
@@ -454,6 +454,14 @@ const http = createServer((req, res) => {
     // אחרת ה-service worker שומר HTML בתור JS והאפליקציה נתקעת עד ניקוי המטמון
     if (url.pathname.startsWith("/assets/") && !existsSync(file)) { res.writeHead(404); res.end("not found"); return; }
     if (!existsSync(file) || statSync(file).isDirectory()) {
+      // כתובת שלא קיימת = 404 אמיתי (לא דף הבית ב-200): גוגל לא מאנדקס כפילויות, ו-/privacy וכו' לא "קיימים" בטעות.
+      // אפליקציית המופע נשארת כמו שהייתה; באפליקציית המשחקים — רק הנתיבים שהראוטר ב-App.tsx מכיר
+      if (!isShowApp && !isGamesAppPath(url.pathname)) {
+        const nf = join(CLIENT_DIST, "404.html");
+        res.writeHead(404, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(existsSync(nf) ? readFileSync(nf) : "not found");
+        return;
+      }
       file = join(CLIENT_DIST, isShowApp ? "show.html" : "index.html");
     }
     // המניפסט בשפה (?l= מוזרק ל-<link rel="manifest"> לפי שפת הדף; הלקוח מעדכן אחרי בחירה ידנית)
@@ -603,4 +611,6 @@ process.on("unhandledRejection", (e) => console.error("[unhandled]", e));
 http.listen(PORT, () => {
   console.log(`⚡ LARIK Games server on http://localhost:${PORT}`);
   console.log(`   client dist: ${existsSync(CLIENT_DIST) ? CLIENT_DIST : "(לא נבנה עדיין)"}`);
+  // תקופות השמירה ממדיניות הפרטיות — גם למפתחות שנכתבו לפני שהיה TTL
+  applyRetentionBackfill().catch((e) => console.warn("[store] backfill TTL נכשל:", (e as Error).message));
 });

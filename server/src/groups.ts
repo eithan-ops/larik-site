@@ -12,7 +12,7 @@
  *     אם האחסון מת, המשחק ממשיך בדיוק כמו היום, פשוט בלי עונה.
  */
 import type { PlayerFacts, GroupSummary, GroupRecord, LText } from "../../shared/protocol";
-import { getStore, type Store } from "./store";
+import { getStore, RETENTION, type Store } from "./store";
 
 export type { GroupSummary, GroupRecord };
 
@@ -82,7 +82,7 @@ export class Groups {
       records: {},
     };
     for (const m of members) group.members[m.pid] = this.blank(m);
-    await this.store.put(key(id), group);
+    await this.store.put(key(id), group, { ttlSec: RETENTION.groupSec });
     return group;
   }
 
@@ -137,7 +137,7 @@ export class Groups {
 
     if (firstGameOfEvening) group.evenings += 1;
     group.lastPlayedAt = t;
-    await this.store.put(key(group.id), group);
+    await this.store.put(key(group.id), group, { ttlSec: RETENTION.groupSec });
     return group;
   }
 
@@ -181,7 +181,7 @@ export class Groups {
     const group = await this.get(id);
     if (!group) return null;
     group.name = (name || group.name).trim().slice(0, 24);
-    await this.store.put(key(group.id), group);
+    await this.store.put(key(group.id), group, { ttlSec: RETENTION.groupSec });
     return group;
   }
 }

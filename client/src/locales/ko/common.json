@@ -527,5 +527,9 @@
   "meta.room_desc": "탭해서 바로 참여 — 앱 설치도 회원가입도 없이. 내 폰이 컨트롤러!",
   "meta.daily": "🧠 오늘의 퀴즈 — LARIK",
   "meta.daily_desc": "매일 새로운 문제, 이어가는 연속 기록, 공유할 수 있는 점수. 설치도 가입도 없이.",
-  "meta.daily_short": "오늘의 퀴즈"
+  "meta.daily_short": "오늘의 퀴즈",
+  "legal.privacy": "개인정보",
+  "legal.terms": "이용약관",
+  "legal.a11y": "접근성",
+  "ai.topic_note": "주제는 질문을 만들기 위해 AI 서비스로 전송돼요. 실명, 전화번호, 개인정보는 쓰지 마세요."
 }

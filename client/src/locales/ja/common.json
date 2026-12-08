@@ -527,5 +527,9 @@
   "meta.room_desc": "タップして参加 — アプリなし、登録なし。スマホがコントローラーになる。",
   "meta.daily": "🧠 デイリークイズ — LARIK",
   "meta.daily_desc": "毎日新しい問題、続ける連続記録、シェアできるスコア。アプリなし、登録なし。",
-  "meta.daily_short": "デイリー"
+  "meta.daily_short": "デイリー",
+  "legal.privacy": "プライバシー",
+  "legal.terms": "利用規約",
+  "legal.a11y": "アクセシビリティ",
+  "ai.topic_note": "テーマは質問を作るためにAIサービスに送られます。フルネーム、電話番号、個人情報は書かないでください。"
 }
