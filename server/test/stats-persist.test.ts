@@ -34,6 +34,7 @@ function merge(saved: StatsData, live: StatsData): StatsData {
     gamesStarted: { ...saved.gamesStarted },
     peakConcurrent: Math.max(saved.peakConcurrent, live.peakConcurrent),
     daily: {},
+    gamesByDay: {},
   };
   for (const [id, n] of Object.entries(live.gamesStarted)) out.gamesStarted[id] = (out.gamesStarted[id] ?? 0) + n;
   for (const src of [saved.daily, live.daily]) {
@@ -50,7 +51,7 @@ function merge(saved: StatsData, live: StatsData): StatsData {
 const mk = (o: Partial<StatsData> = {}): StatsData => ({
   since: "2026-08-01T00:00:00.000Z",
   bootAt: "2026-08-28T11:02:00.000Z",
-  roomsCreated: 0, playersJoined: 0, gamesStarted: {}, peakConcurrent: 0, daily: {},
+  roomsCreated: 0, playersJoined: 0, gamesStarted: {}, peakConcurrent: 0, daily: {}, gamesByDay: {},
   ...o,
 });
 

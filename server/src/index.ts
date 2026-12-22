@@ -16,7 +16,7 @@ import { generateAiDeck, generateSpKit, aiDeckAvailable, askModel } from "./aide
 import { getStore, applyRetentionBackfill } from "./store";
 import { getTriviaBank } from "./triviaBank";
 import { WallDaily, dailyDate, dailySeed } from "./wallDaily";
-import { statRoomCreated, statPlayerJoined, statGameStarted, statConcurrent, statsPage, STATS_KEY, stats } from "./stats";
+import { statRoomCreated, statPlayerJoined, statGameStarted, statGameOutcome, statConcurrent, statsPage, STATS_KEY, stats } from "./stats";
 import { CATALOG } from "../../shared/protocol";
 import { langForCountry, dirOf, asLang, LANGS, type Lang } from "../../shared/i18n";
 import { SEO, SITE, homeUrl, langFromPath, hreflangLinks, isGamesAppPath } from "../../shared/seo";
@@ -109,6 +109,7 @@ const manager = new RoomManager(transport, {
 }, {
   playerJoined: statPlayerJoined,
   gameStarted: statGameStarted,
+  gameOutcome: statGameOutcome,
   dailyRun: (r) => {
     // הניקוד הגיע מהשרת שהריץ את המשחק — אין כאן קלט מהלקוח. הזרע: `<game>:<date>`
     const m = /^(wall|abyss):(\d{4}-\d{2}-\d{2})/.exec(r.seed);
