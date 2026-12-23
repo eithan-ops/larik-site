@@ -101,6 +101,8 @@ export type GameFactory = (ctx: GameCtx) => GameInstance;
 export interface StatHooks {
   playerJoined?: () => void;
   gameStarted?: (gameId: string) => void;
+  /** משחק נגמר בטקס (end) או שהמארח החזיר ללובי באמצע (abort) */
+  gameOutcome?: (gameId: string, ev: "end" | "abort") => void;
   /** ריצה יומית הסתיימה — מי ששומע את זה רושם אותה בטבלה */
   dailyRun?: (r: { seed: string; wave: number; players: { name: string; emoji: string; score: number }[] }) => void;
 }
@@ -369,6 +371,7 @@ export class Room {
       }
       case "back_to_lobby":
         if (pid !== this.hostId) return;
+        if (this.phase === "game" && this.game && this.gameId) this.hooks.gameOutcome?.(this.gameId, "abort");
         this.teardownGame();
         this.phase = "lobby";
         this.broadcastRoom();
@@ -443,6 +446,7 @@ export class Room {
   private endGame(result: GameEndResult) {
     const winners = result.winnerIds?.length ? result.winnerIds : result.winnerId ? [result.winnerId] : [];
     const endedGameId = this.gameId ?? "game";
+    this.hooks.gameOutcome?.(endedGameId, "end");
     if (result.countsAsGame !== false) this.gamesPlayed += 1;
     // ניקוד ערב: כל מנצח (גם בתיקו) +3, כולם חוץ מהליצן +1 — אלא אם המשחק הביא נקודות משלו (ספורט פודים)
     for (const p of this.players.values()) {
