@@ -80,3 +80,55 @@ export function hreflangLinks(): string {
   links.push(`<link rel="alternate" hreflang="x-default" href="${homeUrl("en")}" />`);
   return links.join("\n    ");
 }
+
+/**
+ * תוכן דף הבית העברי לפני שה-JS נטען — כותרת, פתיח וקישורים לדפי המשחקים, כדי שמנועי חיפוש לא יקבלו מעטפת ריקה.
+ * נכנס לתוך #root, ולכן React מחליף אותו ברינדור הראשון. בדפדפן עם JS הוא מוסתר (המחלקה js על <html>) — בלי הבהוב.
+ * שם המשחק = ה-h1 של הדף שלו עד המקף (נבדק ב-server/test/home-seo.test.ts).
+ */
+export const HOME_LINKS: { heading: string; links: [href: string, text: string][] }[] = [
+  {
+    heading: "המשחקים",
+    links: [
+      ["/games/whomost", "מי הכי?"],
+      ["/games/impostor", "המתחזה"],
+      ["/games/undercover", "המתחזה למתקדמים"],
+      ["/games/colorrules", "חוקי הצבע"],
+      ["/games/alias", "על הלשון"],
+      ["/games/trivia", "טריוויה"],
+      ["/games/conquer", "לכבוש את העולם"],
+      ["/games/bombs", "מטר הפצצות"],
+      ["/games/forehead", "על המצח"],
+      ["/games/pods", "פודים"],
+    ],
+  },
+  {
+    heading: "לפי האירוע",
+    links: [
+      ["/games/party", "משחקים למסיבה"],
+      ["/games/friends-night", "ערב עם חברים"],
+      ["/games/events", "חתונה ואירועים"],
+      ["/team", "ערב משחקים לצוות"],
+    ],
+  },
+];
+
+export const HOME_H1 = "לאריק — משחקי חברה לטלפון, בלי אפליקציה";
+export const HOME_INTRO =
+  "מארח אחד פותח חדר, כולם סורקים QR בטלפון ומשחקים יחד. בלי הורדה, בלי הרשמה, בעברית ובחינם. מתאים לערב עם חברים, למשפחה, לצוות בעבודה ולאירועים.";
+
+/** מזריק את התוכן הסטטי ל-#root הריק. רק לדף הבית בעברית. */
+export function withHomeContent(html: string): string {
+  const lists = HOME_LINKS.map(
+    ({ heading, links }) =>
+      `<h2>${heading}</h2><ul>${links.map(([href, text]) => `<li><a href="${href}">${text}</a></li>`).join("")}</ul>`,
+  ).join("");
+  const body = `<div id="seo-home"><h1>${HOME_H1}</h1><p>${HOME_INTRO}</p>${lists}<p><a href="/games">כל המשחקים</a></p></div>`;
+  return html
+    .replace("</head>", `<script>document.documentElement.classList.add("js")</script><style>.js #seo-home{display:none}</style></head>`)
+    .replace('<div id="root"></div>', `<div id="root">${body}</div>`);
+}
+
+/** זחלנים ותצוגות מקדימות — מקבלים בשורש את הגרסה העברית. כלי הבדיקה של Search Console לא מזדהה כ-bot. */
+export const isSearchBot = (ua: string): boolean =>
+  /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|google-inspectiontool|googleother/i.test(ua);
