@@ -292,7 +292,8 @@ input{font-family:inherit}
   font-size:30px;width:54px;height:54px;border-radius:16px;display:grid;place-items:center;
   background:color-mix(in srgb,var(--gc,#8b5cf6) 16%,transparent);
 }
-.gcard b{font-size:13px;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.gcard b{font-size:13px;line-height:1.2;max-width:100%;overflow-wrap:anywhere;flex:1 0 auto;display:flex;align-items:center}
+/* השם המלא תמיד נראה: שם ארוך יורד לשורה שנייה במקום להיחתך */
 .gcard .pp{font-size:10.5px;color:var(--muted);font-weight:700}
 .gcard.sel{border-color:var(--gc,#8b5cf6);box-shadow:0 6px 20px color-mix(in srgb,var(--gc,#8b5cf6) 30%,transparent)}
 .gcard.dim{opacity:.42}

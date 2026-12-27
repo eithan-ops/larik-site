@@ -38,6 +38,7 @@
   "lobby.oops": "Oops!",
   "lobby.room_not_found": "Room not found",
   "lobby.home": "🏠 Home",
+  "lobby.retry": "Try again",
   "lobby.connecting_to": "Connecting to room {code}...",
   "lobby.exit": "🚪 Leave",
   "lobby.end_game": "✕ End game",

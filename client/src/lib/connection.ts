@@ -21,9 +21,11 @@ export interface ConnectionEvents {
   onGame(d: GameServerMsg): void;
   /** אירוע מתוזמן — ייקרא בדיוק בזמן (סטייה אופיינית <30ms) */
   onCue: CueHandler;
-  onError(msg: LText): void; // מפתח+פרמטרים מהשרת — Room מריץ lt()
+  onError(msg: LText, reason?: string): void; // מפתח+פרמטרים מהשרת — Room מריץ lt()
   onWelcome(playerId: string, room: RoomSnapshot): void;
   onStatus(s: "connecting" | "open" | "closed"): void;
+  /** לא הצלחנו להיכנס לחדר גם אחרי הניסיונות החוזרים — לא ננסה שוב לבד */
+  onGiveUp?(): void;
 }
 
 const PING_ROUNDS = 8;
@@ -68,6 +70,7 @@ export class Connection {
   synced = false;
   private everWelcomed = false; // מתחברים מחדש אוטומטית רק לחדר שבאמת נכנסנו אליו
   private closedByUs = false;
+  private refused = false; // השרת אמר שאין חדר כזה
   private reconnectAttempt = 0; // backoff אקספוננציאלי עם jitter — ש-500 טלפונים לא יסתערו יחד אחרי נפילת רשת
   /** cues שהגיעו לפני שהשעון סונכרן — בלי offset אי אפשר לתזמן אותם; משוחררים בפונג הראשון */
   private pendingCues: Array<{ at: number; d: GameServerMsg }> = [];
@@ -87,7 +90,7 @@ export class Connection {
   /** היינו המארח — אם השרת עלה מחדש ומקים את החדר מחדש, הכתר חוזר אלינו */
   wasHost = false;
   private onVis = () => {
-    if (document.visibilityState !== "visible" || this.closedByUs) return;
+    if (document.visibilityState !== "visible" || this.closedByUs || this.refused) return;
     if (this.waitVisible || this.replaced) {
       this.waitVisible = false; this.replaced = false;
       this.reconnectNow();
@@ -105,7 +108,7 @@ export class Connection {
     }
   };
   /** הרשת חזרה (וויי-פיי ↔ סלולר) — לא מחכים ל-backoff */
-  private onOnline = () => { if (!this.closedByUs && !this.open) this.reconnectNow(); };
+  private onOnline = () => { if (!this.closedByUs && !this.refused && !this.open) this.reconnectNow(); };
 
   /** מבטל backoff ממתין ומתחבר עכשיו (אם אין כבר חיבור חי/בדרך) */
   private reconnectNow() {
@@ -234,7 +237,11 @@ export class Connection {
           this.scheduleCue(msg.at, msg.d);
           return;
         }
-        case "error": this.events.onError(msg.msg); return;
+        case "error":
+          // השרת סירב לפני שנכנסנו (אין חדר כזה) — ניסיון חוזר ייתן אותה תשובה, ורק היה סופר את הכישלון שוב
+          if (!this.everWelcomed) this.refused = true;
+          this.events.onError(msg.msg, msg.reason);
+          return;
       }
     };
 
@@ -243,10 +250,10 @@ export class Connection {
       this.events.onStatus("closed");
       clearInterval(this.pingTimer);
       // ניסיון חיבור מחדש — אבל לא אחרי close() מכוון ולא לחדר שמעולם לא קיבל אותנו.
-      if (this.closedByUs) return;
+      if (this.closedByUs || this.refused) return;
       // עוד לא נכנסנו: קוד שגוי/חדר שנסגר מגיעים כ-error מהשרת (ומסך שגיאה), אבל רשת שנפלה
-      // בדיוק ברגע ההצטרפות לא אמורה להשאיר ספינר נצחי — עוד שני ניסיונות ואז מוותרים
-      if (!this.everWelcomed && this.reconnectAttempt >= 2) return;
+      // בדיוק ברגע ההצטרפות לא אמורה להשאיר ספינר נצחי — עוד שני ניסיונות ואז אומרים את זה למשתמש
+      if (!this.everWelcomed && this.reconnectAttempt >= 2) { this.events.onGiveUp?.(); return; }
       // אותו מכשיר התחבר מטאב אחר — לא נלחמים עליו; חוזרים רק כשהטאב הזה שוב גלוי
       if (ev.code === 4001) { this.replaced = true; return; }
       // backoff אקספוננציאלי עם jitter: 0.75-1.5ש' → ... → עד 10ש'. ה-jitter הוא מה ששומר

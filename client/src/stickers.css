@@ -250,6 +250,9 @@ body{
   background:rgba(12,8,23,.68); border-radius:999px; padding:6px 16px;
   backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(2px);
 }
+/* קישורי פרטיות/תנאים/נגישות: בלי צבע משלהם הדפדפן צבע אותם בכחול-סגול כהה על רקע כהה */
+.legal-links a{ color:var(--on-ground); font-weight:700; text-underline-offset:3px; padding:4px 2px; }
+.home-live .legal-links{ align-self:center; background:rgba(12,8,23,.68); border-radius:999px; padding:6px 16px; }
 .show-corner{
   position:absolute; top:calc(14px + env(safe-area-inset-top, 0px)); inset-inline-end:14px; z-index:2;
   display:flex; flex-direction:column; align-items:center; gap:1px;
@@ -293,14 +296,15 @@ body{
 .shelf-grid{
   display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:6px;
 }
-.poster-wrap{ perspective:900px; cursor:pointer; height:308px; }
+/* הגובה נקבע לפי התוכן: עם גובה קבוע של 308px הציור לבדו מילא את הכרטיס במסך רחב, והשם ומספר השחקנים נחתכו */
+.poster-wrap{ perspective:900px; cursor:pointer; min-height:308px; display:grid; }
 .poster-inner{
-  position:relative; width:100%; height:100%;
+  position:relative; width:100%; display:grid; min-width:0;
   transform-style:preserve-3d; transition:transform .55s cubic-bezier(.4,1.4,.6,1);
 }
 .poster-wrap.flipped .poster-inner{ transform:rotateY(180deg); }
 .poster-face{
-  position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden;
+  backface-visibility:hidden; -webkit-backface-visibility:hidden; min-width:0;
   display:flex; flex-direction:column; border-radius:16px; overflow:hidden;
   background:var(--paper); color:var(--on-paper);
   border:var(--stroke-w) solid var(--stroke);
@@ -319,16 +323,16 @@ body{
     color-mix(in srgb, var(--gc,var(--a-yellow)) 85%, var(--sk-ink)) 85%);
   text-shadow:0 6px 0 rgba(0,0,0,.25);
 }
-.poster-meta{ display:flex; flex-direction:column; gap:3px; padding:8px 10px 10px; }
+.poster-meta{ display:flex; flex-direction:column; gap:3px; padding:8px 10px 10px; flex:1; }
 .poster-name{ font-family:var(--font-display); font-size:16.5px; }
 .poster-tag{ font-size:11.5px; color:var(--on-paper); opacity:.75; line-height:1.35; }
 .poster-chip{
   align-self:flex-start; font-size:10.5px; font-weight:800;
   background:var(--gc,var(--a-yellow)); color:var(--sk-ink);
-  border:2px solid var(--stroke); border-radius:999px; padding:1px 8px; margin-top:3px;
+  border:2px solid var(--stroke); border-radius:999px; padding:1px 8px; margin-top:auto;
 }
 .poster-back{
-  transform:rotateY(180deg); padding:12px; gap:8px; justify-content:space-between;
+  position:absolute; inset:0; transform:rotateY(180deg); padding:12px; gap:8px; justify-content:space-between;
 }
 .poster-howto{ font-size:12px; line-height:1.5; margin:0; flex:1; overflow-y:auto; }
 .poster-play{ font-size:14px; padding:9px 10px; margin:0; }

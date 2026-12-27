@@ -51,7 +51,7 @@ export function createSpods(ctx: GameCtx, game: SpGame): GameInstance {
   const shout = (): number | undefined => (cfg.shout === 1 ? 1 + Math.floor(Math.random() * 9) : undefined);
 
   const parts = ctx.participants();
-  const host = parts.find((p) => p.isHost)?.id ?? parts[0]?.id ?? "";
+  let host = parts.find((p) => p.isHost)?.id ?? parts[0]?.id ?? "";
   const roles: Record<string, "ath" | "pod"> = {};
   let podOrder: string[] = [];
   for (const p of parts) if (p.id !== host) { roles[p.id] = "ath"; podOrder.push(p.id); }
@@ -767,6 +767,25 @@ export function createSpods(ctx: GameCtx, game: SpGame): GameInstance {
         case "sp_order": if (phase === "setup" && m.pods.length === podOrder.length && m.pods.every((p) => podOrder.includes(p))) { podOrder = [...m.pods]; push(); } return;
         case "sp_team": { const a = aths.get(m.pid); if (a && phase === "setup" && (m.team === 0 || m.team === 1)) { teamsTouched = true; a.team = m.team; saveRoster(); push(); } return; }
       }
+    },
+    /**
+     * המאמן התנתק והכתר עבר לטלפון אחר: השלט עובר איתו. קודם המסך של המארח החדש הציג שלט,
+     * אבל השרת המשיך להקשיב רק לטלפון שנעלם — ואף כפתור לא עבד.
+     */
+    onHostChange(pid: string) {
+      if (disposed || pid === host) return;
+      const old = host;
+      host = pid;
+      podOrder = podOrder.filter((p) => p !== pid);
+      delete roles[pid];
+      const a = aths.get(pid);
+      if (a) { if (phase === "setup") aths.delete(pid); else a.out = true; } // מאמן לא מתחרה
+      if (ctx.players().some((p) => p.id === old)) {
+        roles[old] = phase === "setup" ? "ath" : "pod"; // כשיחזור — עוד פוד במעגל
+        podOrder.push(old);
+      }
+      if (phase === "setup") syncAths();
+      push();
     },
     onRejoin(pid: string) {
       to(pid, { a: "sp_state", s: state() });
