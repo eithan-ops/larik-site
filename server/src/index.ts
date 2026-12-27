@@ -19,7 +19,7 @@ import { WallDaily, dailyDate, dailySeed } from "./wallDaily";
 import { statRoomCreated, statPlayerJoined, statGameStarted, statGameOutcome, statConcurrent, statsPage, STATS_KEY, stats } from "./stats";
 import { CATALOG } from "../../shared/protocol";
 import { langForCountry, dirOf, asLang, LANGS, type Lang } from "../../shared/i18n";
-import { SEO, SITE, homeUrl, langFromPath, hreflangLinks, isGamesAppPath } from "../../shared/seo";
+import { SEO, SITE, homeUrl, langFromPath, hreflangLinks, isGamesAppPath, isSearchBot, withHomeContent } from "../../shared/seo";
 import geoip from "geoip-country";
 import { createForehead } from "./games/forehead";
 import { createPods } from "./games/pods";
@@ -500,8 +500,10 @@ const http = createServer((req, res) => {
         let forced = langFromPath(url.pathname);
         // השורש = הגרסה העברית בעיני גוגל (canonical + hreflang). זחלנים סורקים מארה"ב ואחרת היו מקבלים
         // אנגלית ב-/ וגם ב-/en/ — כפילות שמוחקת את העברית מהאינדקס. משתמשים אמיתיים ממשיכים לפי מדינה.
-        if (!forced && url.pathname === "/" && /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp/i.test(String(req.headers["user-agent"] || ""))) forced = "he";
+        if (!forced && url.pathname === "/" && isSearchBot(String(req.headers["user-agent"] || ""))) forced = "he";
         if (forced || url.pathname === "/") html = seoHtml(html, forced ?? "he");
+        // דף הבית העברי (זחלנים, וגם גולשים מישראל — אותו תוכן בדיוק) מקבל כותרת וקישורים כבר ב-HTML
+        if (url.pathname === "/" && (forced ?? linkLang ?? geoLang) === "he") html = withHomeContent(html);
         res.end(localizeHtml(html, country, forced ?? linkLang));
         return;
       }
