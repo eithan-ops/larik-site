@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { RoomSnapshot } from "../../../shared/protocol";
 import { Sfx, vibrate } from "../lib/audio";
 import { shareEveningBoard } from "../lib/sharecard";
@@ -35,6 +35,8 @@ export default function Ceremony({ room, me, isHost, onSaveGroup, onBackToLobby 
   const myAward = raw ? { ...raw, title: lt(raw.title), detail: raw.detail ? lt(raw.detail) : undefined, headline: raw.headline ? lt(raw.headline) : undefined } : undefined;
   const title = lt(c.title);
   const group = c.group ?? room.group;
+  // חפיסה אישית: הטקסט שיוצא עם התמונה הוא על בעל/ת השמחה — רק השם, בלי אף שאלה
+  const packText = c.about ? t("trivia.pack.share", { name: c.about }) : undefined;
 
   // חבורה שנוצרה או שוחקה — נשמרת במכשיר, כך שהיא תופיע במסך הבית בפעם הבאה
   useEffect(() => {
@@ -64,6 +66,7 @@ export default function Ceremony({ room, me, isHost, onSaveGroup, onBackToLobby 
       title,
       rows: ranking0.map((p) => ({ name: p.name, emoji: p.emoji, score: c.eveningScores[p.id] ?? 0 })),
       clownName: loser ? `${loser.emoji} ${loser.name}` : undefined,
+      text: packText,
     });
     if (out === "downloaded") { setShareMsg(t("ceremony.image_downloaded")); setTimeout(() => setShareMsg(""), 3000); }
   }
@@ -90,6 +93,7 @@ export default function Ceremony({ room, me, isHost, onSaveGroup, onBackToLobby 
         groupName: group?.name,
         groupEvening: group?.evenings,
         joinUrl: roomUrl(room.code),
+        shareText: packText,
       });
       if (out === "downloaded") { setShareMsg(t("ceremony.card_downloaded")); setTimeout(() => setShareMsg(""), 3000); }
     } finally {
@@ -126,7 +130,8 @@ export default function Ceremony({ room, me, isHost, onSaveGroup, onBackToLobby 
   }
 
   return (
-    <main className="fullscreen" style={{ background: bg, position: "relative", overflow: "hidden" }}>
+    // הרקע כהה גם במצב "יום", אז הטקסט שיושב ישר עליו חייב להיות בהיר ("אבי ניצח!" היה שחור על כהה)
+    <main className="fullscreen" style={{ background: bg, position: "relative", overflow: "hidden", color: "var(--sk-cream)", "--on-surface": "var(--sk-cream)" } as CSSProperties}>
       {confetti.map((cf, i) => (
         <span key={i} className="confetti" style={{
           right: cf.right + "%", background: cf.color,

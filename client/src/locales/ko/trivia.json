@@ -6,5 +6,8 @@
   "trivia.wrong": "오답",
   "trivia.me": "(나)",
   "trivia.locked": "확정! 모두 기다리는 중... ({n})",
-  "trivia.tap_hint": "답을 터치해요 — 빠를수록 점수가 더 높아요!"
+  "trivia.tap_hint": "답을 터치해요 — 빠를수록 점수가 더 높아요!",
+  "trivia.pack.title": "{name} 퀴즈 🎉",
+  "trivia.pack.host": "문제를 쓴 당신이 진행자예요. 큰 소리로 읽어 주세요!",
+  "trivia.pack.share": "{name} 퀴즈를 했어요 🎉 {name}에 대해 누가 제일 잘 알까요? https://larik.ai/?utm_source=result&utm_medium=share"
 }

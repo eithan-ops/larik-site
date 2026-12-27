@@ -12,6 +12,8 @@ export interface ShareCardData {
   title: string; // שם המשחק האחרון
   rows: BoardRow[]; // ממוינים מהגבוה לנמוך
   clownName?: string;
+  /** טקסט ההודעה שנשלחת עם התמונה (ברירת מחדל: board.share_text) */
+  text?: string;
 }
 
 const W = 1080;
@@ -129,7 +131,7 @@ export async function shareEveningBoard(data: ShareCardData): Promise<"shared" |
   const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
   if (nav.share && nav.canShare?.({ files: [file] })) {
     try {
-      await nav.share({ files: [file], title: "LARIK", text: t("board.share_text") });
+      await nav.share({ files: [file], title: "LARIK", text: data.text ?? t("board.share_text") });
       return "shared";
     } catch { /* המשתמש ביטל — לא מפילים להורדה */ return "failed"; }
   }

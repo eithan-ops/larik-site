@@ -10,6 +10,7 @@
  * 5. פינג מתחדש כל 15 שניות לתיקון סחיפה.
  */
 import { currentLang } from "./locale";
+import type { PackDraft } from "../../../shared/pack";
 import type { ClientMsg, ServerMsg, RoomSnapshot, GameServerMsg, LText } from "../../../shared/protocol";
 import { myGpid } from "./group";
 import { seenBlob } from "./seen";
@@ -24,6 +25,8 @@ export interface ConnectionEvents {
   onError(msg: LText): void; // מפתח+פרמטרים מהשרת — Room מריץ lt()
   onWelcome(playerId: string, room: RoomSnapshot): void;
   onStatus(s: "connecting" | "open" | "closed"): void;
+  /** טיוטת החפיסה האישית חזרה מהחדר (רענון של המארח שכתב אותה) */
+  onPack?(draft: PackDraft): void;
 }
 
 const PING_ROUNDS = 8;
@@ -234,6 +237,7 @@ export class Connection {
           this.scheduleCue(msg.at, msg.d);
           return;
         }
+        case "pack": this.events.onPack?.(msg.draft); return;
         case "error": this.events.onError(msg.msg); return;
       }
     };

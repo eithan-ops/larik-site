@@ -6,5 +6,8 @@
   "trivia.wrong": "Errou",
   "trivia.me": "(eu)",
   "trivia.locked": "Confirmado! Esperando todo mundo... ({n})",
-  "trivia.tap_hint": "Toque numa resposta — mais rápido = mais pontos!"
+  "trivia.tap_hint": "Toque numa resposta — mais rápido = mais pontos!",
+  "trivia.pack.title": "Quiz sobre {name} 🎉",
+  "trivia.pack.host": "Você escreveu as perguntas, então você apresenta. Leia em voz alta!",
+  "trivia.pack.share": "Jogamos um quiz sobre {name} 🎉 Quem conhece {name} melhor? https://larik.ai/?utm_source=result&utm_medium=share"
 }

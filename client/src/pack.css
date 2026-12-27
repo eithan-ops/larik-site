@@ -1,0 +1,37 @@
+/* חפיסה אישית — הכניסה מהלובי ומסך הכתיבה. הצבעים מ-tokens.css */
+.pack-entry{
+  display:flex;align-items:center;gap:12px;width:100%;margin:8px 0 14px;padding:12px 14px;text-align:start;
+  background:var(--a-yellow);color:var(--on-yellow);border:var(--stroke-w) solid var(--stroke);border-radius:var(--radius);
+  box-shadow:var(--hard-x) var(--hard-y) 0 var(--hard);font-family:inherit;cursor:pointer;
+}
+.pack-entry:active{transform:translate(calc(var(--hard-x) * -1),var(--hard-y));box-shadow:none}
+.pack-entry.on{background:var(--a-green);color:var(--on-green)}
+.pack-entry .pe-ic{font-size:32px;line-height:1}
+.pack-entry b{display:block;font-family:var(--font-display);font-weight:400;font-size:18px}
+.pack-entry .pe-sub{display:block;font-size:13px;font-weight:600;margin-top:1px}
+
+.pack h1{font-size:23px;margin:12px 0 10px}
+.pack-head{display:flex;justify-content:space-between;align-items:center}
+.pack-head button.chip{cursor:pointer;font-family:inherit;min-height:36px}
+.pack .card label{display:block;font-weight:800;font-size:14.5px;margin:14px 0 6px}
+.pack .card label:first-child{margin-top:0}
+.pack .input{text-align:start;font-size:17px;padding:11px 12px;font-family:inherit}
+.pack .input + .input{margin-top:8px}
+.pack textarea.input{resize:none;line-height:1.4;display:block}
+.pack .input.right{border-color:var(--sk-green)}
+.pack-note{margin-top:12px;font-size:13.5px;line-height:1.5;font-weight:600}
+.pack-how{margin-top:10px;font-size:13.5px;line-height:1.5}
+.pack-err{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--a-red);color:var(--on-red);font-weight:800;text-align:center}
+.pack-nav{display:flex;gap:10px;margin-top:12px}
+.pack-nav .btn{flex:1}
+.pack > .btn{margin-top:12px}
+.pack-clear{background:none;border:none;color:var(--on-ground);opacity:.85;text-decoration:underline;font:inherit;font-size:14px;margin:18px auto 0;padding:8px;cursor:pointer;display:block}
+
+.pack-dots{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-bottom:12px}
+.pack-dot{
+  min-width:0;height:36px;padding:0;border-radius:10px;border:2px solid var(--stroke);font-family:inherit;font-weight:800;font-size:14px;
+  background:var(--paper);color:var(--on-paper);cursor:pointer;
+}
+.pack-dot.ok{background:var(--a-green);color:var(--on-green)}
+.pack-dot.partial,.pack-dot.dup{background:var(--a-red);color:var(--on-red)}
+.pack-dot.cur{outline:3px solid var(--a-yellow);outline-offset:1px}

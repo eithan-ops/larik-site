@@ -15,6 +15,7 @@ const isBlocked = (gameId: string) => HIDDEN_GAME_IDS.has(gameId) && process.env
 import { mergeFacts, computeAwards } from "./awards";
 import { Groups } from "./groups";
 import { decodeSeen } from "../../shared/bitset";
+import { PACK_CAT, cleanDraft, packProblem, playable, type PackDraft, type PackItem } from "../../shared/pack";
 import type { GroupSummary } from "../../shared/protocol";
 
 export interface Transport {
@@ -42,6 +43,8 @@ export interface GameEndResult {
    * העובדות הבסיסיות (ניצחונות, ליצן, נקודות) נצברות אוטומטית ולא צריך לדווח אותן.
    */
   facts?: Record<string, PlayerFacts>;
+  /** חפיסה אישית: השם של בעל/ת השמחה, לטקסט השיתוף */
+  about?: string;
   /** ריצה של האתגר היומי — הניקוד מגיע מכאן, מהשרת, ולכן אינו ניתן לזיוף */
   daily?: { seed: string; wave: number };
 }
@@ -79,6 +82,8 @@ export interface GameCtx {
   /** שפת החדר — שפת המארח (ברירת מחדל he); קובעת חפיסות, זוגות מילים וטריוויה */
   lang: string;
   config: unknown;
+  /** החפיסה האישית של החדר, אם המארח סיים לכתוב אחת. `by` = מי שכתב */
+  pack?: { name: string; items: PackItem[]; by: string };
   /** זיכרון של החדר שחי בין משחקים (טורניר הערב של ספורט-פודים, צבעי ספורטאים) — נמחק עם החדר */
   memo: Record<string, unknown>;
 }
@@ -136,6 +141,10 @@ export class Room {
   private runToken = 0;          // עולה בכל התחלת משחק — "עוד פעם" הוא ריצה חדשה
   private dailySent = "";        // איזו ריצה יומית כבר נרשמה, כדי לא לספור פעמיים
   private gotIt = new Set<string>(); // מי אישר "הבנתי" על המשחק שנבחר
+  /** חפיסה אישית: חיה רק כאן, בזיכרון. לא בתמונת החדר, לא בלוג, לא במסד — ונמחקת ב-close() */
+  private packDraft?: { draft: PackDraft; by: string };
+  private pack?: { name: string; items: PackItem[]; by: string };
+  private closed = false;
   private soloDaily = false;   // חדר אתגר יומי — מתחיל לבד עם השחקן הראשון
   private seen = new Map<string, Set<number>>(); // מה כל מכשיר כבר ראה (לא משודר — זה גדול ופרטי)
   private langs = new Map<string, string>();      // שפת הטלפון של כל שחקן — שפת המארח היא שפת החדר
@@ -230,6 +239,7 @@ export class Room {
       return;
     }
     this.transport.send(pid, { t: "welcome", playerId: pid, room: this.snapshot() });
+    this.sendPackDraft(pid);
     this.broadcastRoom();
     // אתגר יומי: מתחילים מיד, בלי לובי ובלי מסך בחירה
     if (this.soloDaily && this.phase === "lobby" && this.gameId) {
@@ -240,7 +250,7 @@ export class Room {
 
   disconnect(pid: string) {
     const p = this.players.get(pid);
-    if (!p) return;
+    if (!p || this.closed) return;
     p.connected = false;
     this.game?.onLeave?.(pid, false);
     // מארח שהתנתק — לא מעבירים מיד! נעילת מסך / מעבר להודעות = ניתוק זמני,
@@ -260,6 +270,24 @@ export class Room {
       }, 60_000);
     }
     this.broadcastRoom();
+  }
+
+  /** הטיוטה חוזרת רק למי שכתב אותה, ורק כל עוד הוא המארח */
+  private sendPackDraft(pid: string) {
+    if (this.packDraft?.by === pid && pid === this.hostId) this.transport.send(pid, { t: "pack", draft: this.packDraft.draft });
+  }
+
+  /**
+   * החדר נסגר — משחררים באמת את מה שהיה בו. בלי זה הטיימר של hostGrace, שמתחדש כל עוד
+   * אין אף מחובר, היה מחזיק את החדר (ואת השאלות האישיות) בזיכרון עד שהשרת עולה מחדש.
+   */
+  close() {
+    this.closed = true;
+    clearTimeout(this.hostGrace);
+    this.hostGrace = undefined;
+    this.teardownGame();
+    this.pack = undefined;
+    this.packDraft = undefined;
   }
 
   get isEmpty() { return ![...this.players.values()].some((p) => p.connected); }
@@ -339,6 +367,22 @@ export class Room {
           .catch(() => { /* לא קריטי */ });
         return;
       }
+      case "pack_save": {
+        if (pid !== this.hostId || this.phase === "game") return;
+        const draft = cleanDraft(msg.draft);
+        // הטיוטה נשמרת כמו שהמארח רואה אותה (תבנית שלא נגעו בה = ריק); done מגיע עם הנוסח הסופי
+        if (!msg.done) { this.packDraft = { draft, by: pid }; return; }
+        if (packProblem(draft)) return;
+        this.pack = { name: draft.name.trim(), items: playable(draft), by: pid };
+        this.broadcastRoom();
+        return;
+      }
+      case "pack_clear":
+        if (pid !== this.hostId || this.phase === "game") return;
+        this.pack = undefined;
+        this.packDraft = undefined;
+        this.broadcastRoom();
+        return;
       case "got_it":
         if (this.phase !== "lobby" || !this.gameId) return;
         this.gotIt.add(pid);
@@ -347,6 +391,11 @@ export class Room {
       case "start_game": {
         if (pid !== this.hostId || this.phase === "game" || !this.gameId) return;
         if (isBlocked(this.gameId)) { this.transport.send(pid, { t: "error", msg: { k: "err.no_game" } }); return; }
+        // החפיסה נמחקה (או שהשרת עלה מחדש) אבל הבחירה נשארה — לא מתחילים בשקט משחק אחר
+        if (this.gameId === "trivia" && (this.gameConfig as { cat?: string } | undefined)?.cat === PACK_CAT && !this.pack) {
+          this.transport.send(pid, { t: "error", msg: { k: "err.no_pack" } });
+          return;
+        }
         const factory = this.gameFactories[this.gameId];
         if (!factory) { this.transport.send(pid, { t: "error", msg: { k: "err.no_game" } }); return; }
         // אכיפת מינימום שחקנים גם בשרת — לא סומכים רק על הלקוח
@@ -426,6 +475,7 @@ export class Room {
       end: (result) => this.endGame(result),
       get lang() { return room.roomLang(); },
       memo: this.memo,
+      pack: this.pack,
       seenUnion: () => {
         const out = new Set<number>();
         const ids = this.gamePids.length ? this.gamePids : [...this.players.keys()];
@@ -467,6 +517,7 @@ export class Room {
       awards: computeAwards(this.eveningFacts),
       gamesPlayed: this.gamesPlayed,
       group: this.groupSummary,
+      about: result.about,
     };
     this.teardownGame();
     this.phase = "ceremony";
@@ -591,6 +642,7 @@ export class Room {
       gotIt: this.phase === "lobby" && this.gameId ? [...this.gotIt] : undefined,
       group: this.groupSummary,
       gameRounds: this.gameRounds || undefined,
+      pack: this.pack && { name: this.pack.name, count: this.pack.items.length, by: this.pack.by },
     };
   }
 }
@@ -639,7 +691,7 @@ export class RoomManager {
       const since = this.emptySince.get(code);
       if (since === undefined) { this.emptySince.set(code, now); continue; }
       // 20 דקות (היה 5): ערב אמיתי כולל הפסקת אוכל שבה כל הטלפונים נעולים — החדר לא אמור למות בה
-      if (now - since > ROOM_EMPTY_TTL_MS) { this.rooms.delete(code); this.emptySince.delete(code); }
+      if (now - since > ROOM_EMPTY_TTL_MS) { room.close(); this.rooms.delete(code); this.emptySince.delete(code); }
     }
   }
 }

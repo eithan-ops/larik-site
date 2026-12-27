@@ -14,6 +14,8 @@ import Ceremony from "./Ceremony";
 import { GAME_VIEWS, GAME_COLORS, GameHub } from "../games/registry";
 import { t, lt, has, gameText, optText, roomUrl, currentLang } from "../lib/locale";
 import { useNs } from "../lib/useNs";
+import { PACK_CAT, type PackDraft } from "../../../shared/pack";
+import PackEditor, { PackEntry, resolvePack } from "./PackEditor";
 
 const OS = typeof navigator === "undefined" ? "other" : osFamily(navigator.userAgent);
 
@@ -40,6 +42,9 @@ export default function Room({ code }: { code: string }) {
   const [status, setStatus] = useState("");
   const [toast, setToast] = useState("");
   const [fatal, setFatal] = useState("");
+  // חפיסה אישית: הטיוטה חיה כאן ובזיכרון החדר בשרת בלבד — לא באחסון של הטלפון
+  const [packDraft, setPackDraft] = useState<PackDraft | null>(null);
+  const [packOpen, setPackOpen] = useState(false);
   const connRef = useRef<Connection | null>(null);
   const lossRef = useRef<ReturnType<typeof createLossWatch> | null>(null);
   const roomRef = useRef<RoomSnapshot | null>(null);
@@ -87,6 +92,8 @@ export default function Room({ code }: { code: string }) {
       onRoom: (r) => { setRoom(r); roomRef.current = r; },
       onGame: (d) => hub.emit(d, 0),
       onCue: (d, at) => hub.emit(d, at),
+      // מה שכבר כתוב כאן חדש ממה שהשרת זוכר (המשכנו לכתוב בזמן ניתוק) — לא דורסים
+      onPack: (d) => setPackDraft((cur) => cur ?? d),
       // שגיאה לפני שנכנסנו לחדר (קוד שגוי / חדר שנסגר) = מסך שגיאה עם דרך חזרה, לא ספינר נצחי
       onError: (m) => {
         const txt = lt(m); // מפתח+פרמטרים מהשרת → טקסט בשפת הטלפון
@@ -316,6 +323,27 @@ export default function Room({ code }: { code: string }) {
   /* ---------- לובי ---------- */
   const connectedCount = room.players.filter((p) => p.connected).length;
 
+  if (isHost && packOpen) {
+    return (
+      <PackEditor draft={packDraft} online={status === "open"} exists={!!room.pack}
+        onChange={setPackDraft}
+        onSave={(draft) => conn.send({ t: "pack_save", draft })}
+        onBack={() => setPackOpen(false)}
+        onClear={() => {
+          conn.send({ t: "pack_clear" });
+          if (room.gameId === "trivia") conn.send({ t: "select_game", gameId: "trivia", config: { ...(room.gameConfig as object), cat: "mix" } });
+          setPackDraft(null); setPackOpen(false);
+        }}
+        onDone={(draft) => {
+          conn.send({ t: "pack_save", draft });
+          conn.send({ t: "pack_save", draft: resolvePack(draft), done: true });
+          conn.send({ t: "select_game", gameId: "trivia", config: { ...((room.gameConfig as object) ?? {}), cat: PACK_CAT } });
+          trackOnce(`pack-${code}`, "custom_pack_created"); // ספירה בלבד — בלי שם ובלי טקסט
+          setPackOpen(false);
+        }} />
+    );
+  }
+
   return (
     <main>
       {toast && <div className="toast">{toast}</div>}
@@ -361,7 +389,7 @@ export default function Room({ code }: { code: string }) {
       </div>
 
       {isHost ? (
-        <HostCatalog room={room} onSelect={(gameId, config) => conn.send({ t: "select_game", gameId, config })}
+        <HostCatalog room={room} me={me} onPack={() => setPackOpen(true)} onSelect={(gameId, config) => conn.send({ t: "select_game", gameId, config })}
           onStart={() => conn.send({ t: "start_game" })} />
       ) : room.gameId ? (
         <GameExplainer room={room} me={me} conn={conn} />
@@ -378,11 +406,19 @@ export default function Room({ code }: { code: string }) {
   );
 }
 
+/** החפיסה האישית, אם היא מה שנבחר למשחק הבא */
+function packOf(room: RoomSnapshot) {
+  return room.gameId === "trivia" && (room.gameConfig as { cat?: string } | undefined)?.cat === PACK_CAT ? room.pack : undefined;
+}
+
 /* המארח בחר משחק — כל שחקן קורא את ההסבר ומאשר "הבנתי" לפני שמתחילים */
 function GameExplainer({ room, me, conn }: { room: RoomSnapshot; me: string; conn: Connection }) {
   const g = CATALOG.find((x) => x.id === room.gameId);
   if (!g) return null;
-  const gt = gameText(g);
+  const pack = packOf(room);
+  const gt = pack
+    ? { name: t("lobby.pack_name", { name: pack.name }), tagline: t("lobby.pack_tag"), howTo: t("lobby.pack_howto", { n: pack.count, name: pack.name }) }
+    : gameText(g);
   const confirmed = !!room.gotIt?.includes(me);
 
   return (
@@ -458,18 +494,26 @@ const CATEGORIES: { icon: string; key: string; ids: string[] }[] = ([
 const RECO_ORDER = ["impostor", "whomost", "undercover", "trivia", "bombs", "forehead", "alias", "metro", "tanks", "floors", "wall", "thieves", "abyss", "colorrules", "pods"]
   .filter((id) => !HIDDEN_GAME_IDS.has(id));
 
-function HostCatalog({ room, onSelect, onStart }: {
+function HostCatalog({ room, me, onPack, onSelect, onStart }: {
   room: RoomSnapshot;
+  me: string;
+  onPack: () => void;
   onSelect: (gameId: string, config: Record<string, unknown>) => void;
   onStart: () => void;
 }) {
-  const [config, setConfig] = useState<Record<string, unknown>>({});
+  // מתחילים ממה שהשרת כבר יודע — אחרת אחרי חזרה ללובי הכפתורים מראים ברירת מחדל והמשחק רץ עם הבחירה הקודמת
+  const [config, setConfig] = useState<Record<string, unknown>>(() => ({ ...((room.gameConfig as object) ?? {}) }));
   const sel = CATALOG.find((g) => g.id === room.gameId);
   const connected = room.players.filter((p) => p.connected).length;
   // חפיסה אישית ✨ נבחרה אבל עוד לא נוצרה — לא מתחילים בלי קלפים (רלוונטי רק למשחקים עם חפיסה)
   const hasDeckOpt = !!sel?.configOptions?.some((o) => o.key === "deck");
   const customPending = hasDeckOpt && config.deck === "custom" && !(Array.isArray(config.customCards) && config.customCards.length >= 8);
-  const canStart = !!sel && connected >= (sel?.minPlayers ?? 2) && !customPending;
+  // נבחרה חפיסה אישית שכבר לא בחדר (השרת עלה מחדש)
+  const pack = packOf(room);
+  // סיימו לכתוב: המסך הזה חוזר רגע לפני שהשרת מאשר את הבחירה — מסמנים את החפיסה כשהאישור מגיע
+  useEffect(() => { if (pack) setConfig((c) => (c.cat === PACK_CAT ? c : { ...c, cat: PACK_CAT })); }, [!!pack]);
+  const packGone = sel?.id === "trivia" && config.cat === PACK_CAT && !room.pack;
+  const canStart = !!sel && connected >= (sel?.minPlayers ?? 2) && !customPending && !packGone;
   // התקדמות "הבנתי" — כמה מהשחקנים (לא המארח) קראו ואישרו את ההסבר
   const others = room.players.filter((p) => p.connected && p.id !== room.hostId);
   const gotCount = others.filter((p) => room.gotIt?.includes(p.id)).length;
@@ -506,6 +550,13 @@ function HostCatalog({ room, onSelect, onStart }: {
         </button>
       </div>
 
+      <PackEntry pack={room.pack} selected={!!pack} onClick={() => {
+        // כתב אותה מישהו אחר (המארח התחלף) — אפשר לשחק בה, לא לקרוא אותה
+        if (!room.pack || room.pack.by === me) { onPack(); return; }
+        const next = { ...config, cat: PACK_CAT };
+        setConfig(next); onSelect("trivia", next);
+      }} />
+
       {shown && (
         <div className="featured popin" key={shown.id}
           style={{ "--gc": GAME_COLORS[shown.id] ?? "#8b5cf6" } as CSSProperties}>
@@ -535,6 +586,12 @@ function HostCatalog({ room, onSelect, onStart }: {
                     {optText(sel.id, opt.key, v.label, v.v)}
                   </button>
                 ))}
+                {sel.id === "trivia" && opt.key === "cat" && room.pack && (
+                  <button className={"opt" + (config.cat === PACK_CAT ? " sel" : "")}
+                    onClick={() => { const next = { ...config, cat: PACK_CAT }; setConfig(next); onSelect(sel.id, next); }}>
+                    {t("lobby.pack_opt", { name: room.pack.name })}
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -550,7 +607,7 @@ function HostCatalog({ room, onSelect, onStart }: {
                 Sfx.fanfare(); vibrate([40, 30, 80]);
               }} />
           )}
-          <div className="howto">{gameText(shown).howTo}</div>
+          <div className="howto">{pack ? t("lobby.pack_howto", { n: pack.count, name: pack.name }) : gameText(shown).howTo}</div>
           {sel && others.length > 0 && (
             <div className="sub" style={{ marginTop: 10, fontWeight: 700, color: allGotIt ? "#7ee787" : undefined }}>
               {allGotIt ? t("lobby.all_read") : t("lobby.got_count", { got: gotCount, all: others.length })}
@@ -558,7 +615,7 @@ function HostCatalog({ room, onSelect, onStart }: {
           )}
           {sel ? (
             <button className="btn" style={{ marginTop: 12 }} disabled={!canStart} onClick={onStart}>
-              {canStart ? t("lobby.start") : customPending ? t("lobby.create_deck_first") : t("lobby.need_players", { n: sel.minPlayers })}
+              {canStart ? t("lobby.start") : customPending ? t("lobby.create_deck_first") : packGone ? t("err.no_pack") : t("lobby.need_players", { n: sel.minPlayers })}
             </button>
           ) : (
             <button className="btn" style={{ marginTop: 12 }} onClick={() => shown && onSelect(shown.id, config)}>
