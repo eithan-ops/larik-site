@@ -49,6 +49,8 @@ export interface EndCardData {
   groupEvening?: number;
   joinUrl: string;      // מה שה-QR מוביל אליו
   style?: CardStyle;    // כפייה ידנית (לתצוגות ובדיקות)
+  /** טקסט ההודעה שנשלחת עם הכרטיס (ברירת מחדל: card.share_text) */
+  shareText?: string;
 }
 
 /* ---------- עזרים ---------- */
@@ -453,7 +455,7 @@ export async function shareEndCard(data: EndCardData): Promise<"shared" | "downl
   const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
   if (!blob) return "failed";
   const file = new File([blob], "larik-card.png", { type: "image/png" });
-  const text = t("card.share_text", { emoji: data.award.emoji, title: data.award.title });
+  const text = data.shareText ?? t("card.share_text", { emoji: data.award.emoji, title: data.award.title });
 
   const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
   if (nav.share && nav.canShare?.({ files: [file] })) {

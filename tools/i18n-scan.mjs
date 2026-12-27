@@ -20,6 +20,7 @@ const CODE = /\.(tsx?|css|html)$/;
 const MIGRATED = [
   "client/src/components/Home.tsx",
   "client/src/components/Room.tsx",
+  "client/src/components/PackEditor.tsx",
   "client/src/components/Ceremony.tsx",
   "client/src/components/GamesShelf.tsx",
   "client/src/components/InstallPrompt.tsx",

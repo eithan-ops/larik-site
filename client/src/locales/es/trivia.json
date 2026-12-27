@@ -6,5 +6,8 @@
   "trivia.wrong": "Incorrecto",
   "trivia.me": "(yo)",
   "trivia.locked": "¡Enviada! Esperando a todos... ({n})",
-  "trivia.tap_hint": "Toca una respuesta — ¡más rápido = más puntos!"
+  "trivia.tap_hint": "Toca una respuesta — ¡más rápido = más puntos!",
+  "trivia.pack.title": "Trivia sobre {name} 🎉",
+  "trivia.pack.host": "Escribiste las preguntas, así que presentas tú. ¡Léelas en voz alta!",
+  "trivia.pack.share": "Jugamos trivia sobre {name} 🎉 ¿Quién conoce mejor a {name}? https://larik.ai/?utm_source=result&utm_medium=share"
 }

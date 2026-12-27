@@ -18,6 +18,8 @@ export default function TriviaView({ room, me, conn, hub }: GameViewProps) {
   const [reveal, setReveal] = useState<{ correct: number; tally: number[]; gained: Record<string, number> } | null>(null);
   const [scores, setScores] = useState<Record<string, number>>({});
   const [answered, setAnswered] = useState(0);
+  // חפיסה אישית: על מי משחקים, והאם אני זה שכתב את השאלות (מנחה — רואה ולא עונה)
+  const [pack, setPack] = useState<{ about: string; mine: boolean } | null>(null);
   const [, setTick] = useState(0);
   const qRef = useRef<Q | null>(null);
   qRef.current = q;
@@ -27,6 +29,7 @@ export default function TriviaView({ room, me, conn, hub }: GameViewProps) {
   useEffect(() => hub.subscribe((d, at) => {
     const m = d as TriviaServerMsg;
     switch (m.a) {
+      case "tv_begin": setPack(m.about ? { about: m.about, mine: m.host === me } : null); return;
       case "tv_q":
         // מסמנים את השאלה כנראתה — כדי שלא תחזור בסולו או בערב הבא
         if (typeof m.bankId === "number") markSeen(m.bankId);
@@ -38,10 +41,11 @@ export default function TriviaView({ room, me, conn, hub }: GameViewProps) {
       case "tv_reveal":
         setReveal({ correct: m.correct, tally: m.tally, gained: m.gained });
         setScores(m.scores);
+        if (pack?.mine) { Sfx.pop(); return; }
         if (chosen === m.correct) { Sfx.fanfare(); vibrate([40, 30, 80]); } else { Sfx.sadTrombone(); }
         return;
     }
-  }), [hub, chosen]);
+  }), [hub, chosen, pack, me]);
 
   useEffect(() => {
     let raf = 0;
@@ -51,7 +55,7 @@ export default function TriviaView({ room, me, conn, hub }: GameViewProps) {
   }, []);
 
   function answer(i: number) {
-    if (!q || chosen !== null || reveal) return;
+    if (!q || chosen !== null || reveal || pack?.mine) return;
     setChosen(i);
     conn.sendGame({ a: "tv_answer", qId: q.qId, choice: i, atServer: conn.serverNow() });
     vibrate(30);
@@ -61,8 +65,8 @@ export default function TriviaView({ room, me, conn, hub }: GameViewProps) {
     return (
       <main className="fullscreen">
         <div style={{ fontSize: 56 }} className="pulse">🧠</div>
-        <div className="big" style={{ marginTop: 8 }}>{t("games.trivia.name")}</div>
-        <p className="sub" style={{ marginTop: 8 }}>{t("trivia.preparing")}</p>
+        <div className="big" style={{ marginTop: 8 }}>{pack ? t("trivia.pack.title", { name: pack.about }) : t("games.trivia.name")}</div>
+        <p className="sub" style={{ marginTop: 8 }}>{pack?.mine ? t("trivia.pack.host") : t("trivia.preparing")}</p>
       </main>
     );
   }
@@ -72,8 +76,8 @@ export default function TriviaView({ room, me, conn, hub }: GameViewProps) {
 
   return (
     <main style={{ minHeight: "100dvh", padding: 16, display: "flex", flexDirection: "column" }}>
-      {/* paddingLeft משאיר מקום לכפתור היציאה הצף */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingLeft: 96 }}>
+      {/* paddingLeft משאיר מקום לכפתור היציאה הצף (אצל המארח הוא רחב יותר: "סיום משחק") */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingLeft: me === room.hostId ? 140 : 96 }}>
         <span className="chip">{q.index + 1}/{q.total}</span>
         {!reveal ? <span className="chip" style={{ color: secs <= 4 ? "#ff8a8a" : undefined }}>⏱️ {secs}s</span>
           : <span className="chip">{t("trivia.answered_n", { n: answered })}</span>}
@@ -87,7 +91,7 @@ export default function TriviaView({ room, me, conn, hub }: GameViewProps) {
           const isMine = chosen === i;
           const dim = reveal && !isCorrect;
           return (
-            <button key={i} onPointerDown={() => answer(i)} disabled={chosen !== null || !!reveal}
+            <button key={i} onPointerDown={() => answer(i)} disabled={chosen !== null || !!reveal || pack?.mine}
               style={{
                 border: isMine ? "3px solid #fff" : "none", borderRadius: 16, padding: "20px 10px", fontSize: 16, fontWeight: 800,
                 color: "#0c0817", background: OPT_COLORS[i], opacity: dim ? 0.35 : 1, minHeight: 74,
@@ -103,7 +107,7 @@ export default function TriviaView({ room, me, conn, hub }: GameViewProps) {
       </div>
       {reveal ? (
         <div style={{ textAlign: "center", marginTop: 14 }}>
-          {chosen === reveal.correct
+          {pack?.mine ? null : chosen === reveal.correct
             ? <div className="big popin" style={{ color: "var(--money)", fontSize: 26 }}>+{gained} 🎉</div>
             : <div className="big" style={{ color: "#ff8a8a", fontSize: 22 }}>{chosen === null ? t("trivia.no_answer") : t("trivia.wrong")} 😬</div>}
           <div className="card" style={{ marginTop: 12, maxWidth: 300, margin: "12px auto 0", padding: 10 }}>
@@ -115,6 +119,8 @@ export default function TriviaView({ room, me, conn, hub }: GameViewProps) {
             ))}
           </div>
         </div>
+      ) : pack?.mine ? (
+        <p className="sub" style={{ textAlign: "center", marginTop: 16 }}>{t("trivia.pack.host")} {t("trivia.answered_n", { n: answered })}</p>
       ) : chosen !== null ? (
         <p className="sub" style={{ textAlign: "center", marginTop: 16 }}>{t("trivia.locked", { n: answered })}</p>
       ) : (

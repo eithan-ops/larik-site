@@ -6,5 +6,8 @@
   "trivia.wrong": "טעות",
   "trivia.me": "(אני)",
   "trivia.locked": "ננעל! מחכים לכולם... ({n})",
-  "trivia.tap_hint": "גע בתשובה — מהר יותר = יותר נקודות!"
+  "trivia.tap_hint": "גע בתשובה — מהר יותר = יותר נקודות!",
+  "trivia.pack.title": "טריוויה על {name} 🎉",
+  "trivia.pack.host": "כתבתם את השאלות, אז הפעם אתם מנחים. הקריאו בקול!",
+  "trivia.pack.share": "שיחקנו טריוויה על {name} 🎉 מי מכיר את {name} הכי טוב? https://larik.ai/?utm_source=result&utm_medium=share"
 }

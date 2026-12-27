@@ -6,5 +6,8 @@
   "trivia.wrong": "ハズレ",
   "trivia.me": "(自分)",
   "trivia.locked": "確定！みんなを待ってる... ({n})",
-  "trivia.tap_hint": "答えをタップ — 速いほどポイント多め！"
+  "trivia.tap_hint": "答えをタップ — 速いほどポイント多め！",
+  "trivia.pack.title": "{name}クイズ 🎉",
+  "trivia.pack.host": "問題を書いたあなたが司会です。声に出して読んでください！",
+  "trivia.pack.share": "{name}クイズで遊びました 🎉 {name}を一番よく知っているのは？ https://larik.ai/?utm_source=result&utm_medium=share"
 }

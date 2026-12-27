@@ -3,6 +3,7 @@
  * כל הזמנים במילישניות של "שעון השרת" — הלקוח ממיר דרך שכבת הסנכרון.
  */
 import { SP_DEFS, SP_GAME_IDS } from "./spods";
+import type { PackDraft, PackInfo } from "./pack";
 
 export interface PlayerInfo {
   id: string;
@@ -115,6 +116,8 @@ export interface CeremonyInfo {
   gamesPlayed?: number;
   /** החבורה שהחדר משויך אליה — טבלת עונה, שיאים, ושם אמיתי על הכרטיס */
   group?: GroupSummary;
+  /** חפיסה אישית: על מי שיחקנו. רק השם — הוא נכנס לטקסט השיתוף */
+  about?: string;
 }
 
 export interface RoomSnapshot {
@@ -134,6 +137,8 @@ export interface RoomSnapshot {
   /** כמה סבבים הושלמו במשחק האחרון (ctx.roundDone). נשמר גם אחרי חזרה ללובי —
    *  כך האנליטיקה יודעת שמארח שחזר ללובי אחרי סבב שלם "סיים" ולא "נטש". */
   gameRounds?: number;
+  /** חפיסה אישית שמוכנה למשחק בחדר — שם ומספר בלבד. השאלות עצמן לעולם לא כאן: התמונה נשלחת לכולם */
+  pack?: PackInfo;
   /** כמה סבבים התחילו (ctx.roundStart) — רק במשחקים שנמדדים סבב-סבב (המתחזה ודומיו). חסר = המשחק כולו הוא יחידת המדידה */
   roundsStarted?: number;
   /** מזהה הריצה האחרונה = זמן-שרת של ההתחלה. טלפון שרענן באמצע יודע שזה אותו משחק ולא סופר אותו שוב */
@@ -152,6 +157,8 @@ export type ClientMsg =
   | { t: "start_game" } // מארח בלבד
   | { t: "back_to_lobby" } // מארח בלבד
   | { t: "leave" } // שחקן עוזב את החדר מרצונו (מוסר לגמרי מהרשימה)
+  | { t: "pack_save"; draft: PackDraft; done?: boolean } // מארח בלבד: טיוטת החפיסה האישית; done = מוכנה למשחק
+  | { t: "pack_clear" } // מארח בלבד: מוחק את החפיסה מהחדר עכשיו
   | { t: "got_it" } // "הבנתי" — קראתי את הסבר המשחק שנבחר
   | { t: "game"; d: GameClientMsg }; // מועבר למודול המשחק
 
@@ -162,6 +169,7 @@ export type ServerMsg =
   | { t: "room"; room: RoomSnapshot }
   | { t: "game"; d: GameServerMsg } // אירוע משחק מיידי
   | { t: "cue"; at: number; d: GameServerMsg } // אירוע מתוזמן: לבצע בזמן-שרת at
+  | { t: "pack"; draft: PackDraft } // רק לטלפון של מי שכתב — כדי שרענון לא ימחק לו 40 שדות
   /** reason = סוג הכישלון, למדידה בלבד (room_closed / wrong_code / bad_code) — בלי קוד החדר ובלי מזהים */
   | { t: "error"; msg: LText; reason?: string };
 
@@ -282,7 +290,8 @@ export type TriviaClientMsg =
   | { a: "tv_answer"; qId: number; choice: number; atServer: number };
 
 export type TriviaServerMsg =
-  | { a: "tv_begin"; total: number }
+  /** `host` = מי שכתב את החפיסה האישית: רואה את השאלות ולא עונה; `about` = על מי */
+  | { a: "tv_begin"; total: number; host?: string; about?: string }
   /** `bankId` = המזהה היציב של השאלה במאגר; הלקוח מסמן אותו כ"נראה" כדי שלא יחזור */
   | { a: "tv_q"; qId: number; bankId?: number; q: string; options: string[]; index: number; total: number; at: number; until: number } // cue
   | { a: "tv_answered"; count: number; total: number }
