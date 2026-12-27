@@ -25,7 +25,7 @@ function table(gameId: string, factory: GameFactory, pids: string[]) {
   pids.forEach((p) => r.join(p, p, "🙂"));
   const say = (pid: string, d: unknown) => r.onMessage(pid, { t: "game", d } as never);
   /** כל הודעות המשחק (כולל cue) שהטלפון קיבל, מסוג מסוים */
-  const got = (pid: string, a: string) => log.get(pid)!.flatMap((m) => ((m.t === "game" || m.t === "cue") && (m.d as { a: string }).a === a ? [m.d as Record<string, never>] : []));
+  const got = (pid: string, a: string) => log.get(pid)!.flatMap((m) => ((m.t === "game" || m.t === "cue") && (m.d as { a: string }).a === a ? [m.d as unknown as Record<string, never>] : []));
   const snap = (): RoomSnapshot => r.snapshot();
   r.onMessage(pids[0], { t: "select_game", gameId, config: {} });
   r.onMessage(pids[0], { t: "start_game" });
