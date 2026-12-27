@@ -50,7 +50,7 @@ test("חמשת המשחקים מוסתרים מהקטלוג, והשאר מוצג
 
 test("המתחזה ראשון במדף, ואחריו מי הכי?", () => {
   const listed = CATALOG.filter(isListed).map((g) => g.id);
-  assert.deepEqual(listed.slice(0, 6), ["impostor", "whomost", "undercover", "trivia", "bombs", "forehead"]);
+  assert.deepEqual(listed.slice(0, 6), ["impostor", "whomost", "undercover", "conquer", "trivia", "bombs"]); // conquer נוסף ב-PR #35
 });
 
 test("השרת מסרב לבחור משחק מוסתר", () => {

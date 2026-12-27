@@ -30,13 +30,21 @@ export function createAlias(ctx: GameCtx): GameInstance {
     clearTimeout(turnTimer!);
     if (turnsPlayed > 0) ctx.roundDone(); // תור של מתאר הושלם
     if (turnsPlayed >= order.length * ROUNDS_PER_PLAYER) return finish();
+    // מי שהטלפון שלו מנותק לא מקבל תור — קודם כל החדר חיכה 45 שניות מול מסך ריק, פעמיים לכל מי שעזב.
+    // התור שלו עדיין נספר, כדי שהמשחק ייגמר בזמן. אם אף אחד לא מחובר, לא מדלגים.
+    const online = (p: string) => ctx.connectedPlayers().some((x) => x.id === p);
     turnIdx = (turnIdx + 1) % order.length;
+    if (order.some(online)) while (!online(order[turnIdx])) {
+      turnsPlayed += 1;
+      if (turnsPlayed >= order.length * ROUNDS_PER_PLAYER) return finish();
+      turnIdx = (turnIdx + 1) % order.length;
+    }
     describer = order[turnIdx];
     turnsPlayed += 1;
     turnUntil = ctx.now() + TURN_MS;
     ctx.broadcast({ a: "al_turn", pid: describer, deckName: deckLabel("alias", chosen), until: turnUntil });
     nextWord();
-    turnTimer = ctx.timer(TURN_MS, () => { ctx.broadcast({ a: "al_turnend", pid: describer, got: 0 }); ctx.timer(2500, nextTurn); });
+    turnTimer = ctx.timer(TURN_MS, () => { ctx.broadcast({ a: "al_turnend", pid: describer, got: 0 }); turnTimer = ctx.timer(2500, nextTurn); });
   }
 
   function finish() {

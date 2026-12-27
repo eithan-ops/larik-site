@@ -70,6 +70,9 @@ async function game() {
   check("ורק לו", !inbox.get("A")!.some((m) => m.t === "pack"));
 
   room.onMessage("H", { t: "start_game" });
+  const mid = inbox.get("H")!.length;
+  room.disconnect("H"); room.join("H", "מארח", "🔵");
+  check("גם רענון באמצע המשחק מחזיר לו את הטיוטה", inbox.get("H")!.slice(mid).some((m) => m.t === "pack"));
   check("tv_begin אומר מי מנחה ועל מי", msgs("A", "tv_begin")[0].d.host === "H" && msgs("A", "tv_begin")[0].d.about === "דנה");
   const spots = new Set<number>(); const asked = new Set<string>();
   for (let i = 0; i < 5; i++) {

@@ -72,6 +72,11 @@ export interface GameCtx {
    */
   roundDone(): void;
   /**
+   * סבב חדש התחיל — רק למשחקים שכל סבב שלהם הוא משחק שלם בעיני השחקנים (המתחזה ודומיו).
+   * משמש למדידה בלבד: כל סבב נספר כהתחלה וסיום משלו, בלי לחכות שהמארח יחזור ללובי.
+   */
+  roundStart(): void;
+  /**
    * רישום ריצה יומית ברגע שהיא נגמרה, בלי לחכות לסיום המשחק.
    * קיים כי בסולו אין מי שילחץ "סיימנו": שחקן שמת וסוגר את הלשונית היה
    * מאבד את הריצה, כלומר דווקא ההתנהגות הרגילה של שחקן מזדמן לא נספרה.
@@ -97,6 +102,8 @@ export interface GameInstance {
   onLeave?(pid: string, permanent?: boolean): void;
   /** שחקן מהמשחק חזר אחרי reload/ניתוק — לשלוח לו מחדש את המצב שהוא צריך כדי להמשיך */
   onRejoin?(pid: string): void;
+  /** הכתר עבר לשחקן אחר באמצע המשחק — למשחקים שמחזיקים תפקיד קבוע למארח (המאמן בספורט פודים) */
+  onHostChange?(pid: string): void;
   dispose(): void;
 }
 
@@ -138,6 +145,8 @@ export class Room {
   private timers = new Set<NodeJS.Timeout>();
   private gamePids: string[] = []; // משתתפי המשחק הרץ — ננעל ברגע ההתחלה
   private gameRounds = 0; // סבבים שהושלמו במשחק האחרון — מתאפס רק בהתחלת משחק חדש
+  private roundsStarted = 0; // סבבים שהתחילו (ctx.roundStart) — מתאפס יחד עם gameRounds
+  private gameRun = 0;       // זמן-שרת של התחלת המשחק האחרון — מזהה הריצה בצד הלקוח
   private runToken = 0;          // עולה בכל התחלת משחק — "עוד פעם" הוא ריצה חדשה
   private dailySent = "";        // איזו ריצה יומית כבר נרשמה, כדי לא לספור פעמיים
   private gotIt = new Set<string>(); // מי אישר "הבנתי" על המשחק שנבחר
@@ -216,7 +225,9 @@ export class Room {
       if (pid === this.hostId) { clearTimeout(this.hostGrace); this.hostGrace = undefined; existing.isHost = true; }
       // חוזר באמצע משחק שהוא חלק ממנו — המשחק ישדר לו מחדש את המצב
       if (this.phase === "game" && this.gamePids.includes(pid)) {
+        this.ensureHost(pid);
         this.transport.send(pid, { t: "welcome", playerId: pid, room: this.snapshot() });
+        this.sendPackDraft(pid);
         this.broadcastRoom();
         this.game?.onRejoin?.(pid);
         return;
@@ -230,6 +241,7 @@ export class Room {
       if (isFirst) this.hostId = pid;
       this.hooks.playerJoined?.();
     }
+    this.ensureHost(pid);
     // מצטרף חדש באמצע משחק שמתיר זאת (מופע) — נכנס מיד כמשתתף
     if (this.phase === "game" && this.game?.allowMidJoin && !this.gamePids.includes(pid)) {
       this.gamePids.push(pid);
@@ -248,6 +260,19 @@ export class Room {
     }
   }
 
+  /**
+   * חדר בלי מארח = אף אחד לא יכול להתחיל, לחשוף או לסיים.
+   * קורה כשהמארח עוזב מרצונו בזמן שכל השאר עם מסך נעול: אין למי להעביר את הכתר,
+   * וכשהם חוזרים הוא עדיין רשום על מי שכבר לא בחדר. הראשון שחוזר מקבל אותו.
+   */
+  private ensureHost(pid: string) {
+    if (this.players.has(this.hostId)) return;
+    const p = this.players.get(pid);
+    if (!p) return;
+    this.hostId = pid; p.isHost = true;
+    this.game?.onHostChange?.(pid);
+  }
+
   disconnect(pid: string) {
     const p = this.players.get(pid);
     if (!p || this.closed) return;
@@ -263,7 +288,7 @@ export class Room {
         const cur = this.players.get(this.hostId);
         if (cur?.connected) return; // המפעיל חזר בינתיים — לא נוגעים
         const next = [...this.players.values()].find((x) => x.connected);
-        if (next) { if (cur) cur.isHost = false; this.hostId = next.id; next.isHost = true; this.broadcastRoom(); }
+        if (next) { if (cur) cur.isHost = false; this.hostId = next.id; next.isHost = true; this.game?.onHostChange?.(next.id); this.broadcastRoom(); }
         // אף אחד לא מחובר כרגע (נפילת רשת באולם, כולם עם מסך נעול) — לא מוותרים
         // על הכתר: בודקים שוב, אחרת החדר נשאר בלי מארח וכפתורי הסיום נעולים לנצח.
         else if ([...this.players.values()].length) this.disconnect(this.hostId);
@@ -411,6 +436,8 @@ export class Room {
         this.ceremony = undefined;
         this.gamePids = connected.map((x) => x.id);
         this.gameRounds = 0;
+        this.roundsStarted = 0;
+        this.gameRun = Math.max(this.now(), this.gameRun + 1);
         this.runToken++;
         this.game = factory(this.makeCtx());
         this.hooks.gameStarted?.(this.gameId);
@@ -420,7 +447,9 @@ export class Room {
       }
       case "back_to_lobby":
         if (pid !== this.hostId) return;
-        if (this.phase === "game" && this.game && this.gameId) this.hooks.gameOutcome?.(this.gameId, "abort");
+        // אחרי סבב שלם לפחות זו חזרה מסודרת ולא נטישה — אותו כלל כמו בלקוח (gameTrack.ts).
+        // בלי זה המתחזה, שאין לו סוף מובנה, נספר כאן תמיד כננטש.
+        if (this.phase === "game" && this.game && this.gameId) this.hooks.gameOutcome?.(this.gameId, this.gameRounds > 0 ? "end" : "abort");
         this.teardownGame();
         this.phase = "lobby";
         this.broadcastRoom();
@@ -435,7 +464,7 @@ export class Room {
         if (pid === this.hostId) {
           clearTimeout(this.hostGrace); this.hostGrace = undefined;
           const next = [...this.players.values()].find((x) => x.connected);
-          if (next) { this.hostId = next.id; next.isHost = true; }
+          if (next) { this.hostId = next.id; next.isHost = true; this.game?.onHostChange?.(next.id); }
         }
         this.gamePids = this.gamePids.filter((x) => x !== pid);
         this.broadcastRoom();
@@ -453,7 +482,9 @@ export class Room {
     const room = this;
     const run = this.runToken; // ctx של משחק ישן לא נוגע במונה של המשחק הבא
     return {
-      roundDone: () => { if (run === this.runToken) this.gameRounds += 1; },
+      // השידור הוא מה שמאפשר לטלפונים לספור את הסבב ברגע שהוא נגמר, גם אם אף אחד לא יחזור ללובי
+      roundDone: () => { if (run !== this.runToken) return; this.gameRounds += 1; if (this.roundsStarted) this.broadcastRoom(); },
+      roundStart: () => { if (run !== this.runToken) return; this.roundsStarted += 1; this.broadcastRoom(); },
       players: () => [...this.players.values()],
       connectedPlayers: () => [...this.players.values()].filter((p) => p.connected),
       participants: () => [...this.players.values()].filter((p) => this.gamePids.includes(p.id)),
@@ -643,6 +674,8 @@ export class Room {
       group: this.groupSummary,
       gameRounds: this.gameRounds || undefined,
       pack: this.pack && { name: this.pack.name, count: this.pack.items.length, by: this.pack.by },
+      roundsStarted: this.roundsStarted || undefined,
+      gameRun: this.gameRun || undefined,
     };
   }
 }
@@ -651,6 +684,7 @@ export class Room {
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // בלי I/O מבלבלים
 const ROOM_EMPTY_TTL_MS = 20 * 60_000;
+const CLOSED_MEMORY_MS = 12 * 3600_000; // כמו זיכרון הכיסא במכשיר — ערב אחד
 
 export class RoomManager {
   rooms = new Map<string, Room>();
@@ -681,17 +715,28 @@ export class RoomManager {
 
   get(code: string) { return this.rooms.get(code.toUpperCase()); }
 
+  /**
+   * האם היה כאן חדר בקוד הזה ונסגר — להבדיל מקוד שמעולם לא היה (הקלדה שגויה).
+   * בזיכרון בלבד וקודים בלבד, עד 12 שעות; אחרי עלייה מחדש של השרת לא יודעים, ואז זה "לא נמצא".
+   */
+  wasClosed(code: string): boolean {
+    const at = this.closedAt.get(code.toUpperCase());
+    return at !== undefined && Date.now() - at < CLOSED_MEMORY_MS;
+  }
+  private closedAt = new Map<string, number>();
+
   private emptySince = new Map<string, number>();
   cleanup() {
     // חסד של 5 דקות: חדר טרי שהמארח עוד לא הספיק להיכנס אליו, או חדר שכולם
     // התנתקו ממנו לרגע (נעילת טלפון), לא נמחק בטיק הראשון — רק אחרי 5 דקות ריקות.
     const now = Date.now();
+    for (const [code, at] of this.closedAt) if (now - at >= CLOSED_MEMORY_MS) this.closedAt.delete(code);
     for (const [code, room] of this.rooms) {
       if (!room.isEmpty) { this.emptySince.delete(code); continue; }
       const since = this.emptySince.get(code);
       if (since === undefined) { this.emptySince.set(code, now); continue; }
       // 20 דקות (היה 5): ערב אמיתי כולל הפסקת אוכל שבה כל הטלפונים נעולים — החדר לא אמור למות בה
-      if (now - since > ROOM_EMPTY_TTL_MS) { room.close(); this.rooms.delete(code); this.emptySince.delete(code); }
+      if (now - since > ROOM_EMPTY_TTL_MS) { room.close(); this.rooms.delete(code); this.emptySince.delete(code); this.closedAt.set(code, now); }
     }
   }
 }

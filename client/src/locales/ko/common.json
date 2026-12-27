@@ -38,6 +38,7 @@
   "lobby.oops": "앗!",
   "lobby.room_not_found": "방을 못 찾았어요",
   "lobby.home": "🏠 홈으로",
+  "lobby.retry": "다시 시도",
   "lobby.connecting_to": "{code} 방에 접속 중...",
   "lobby.exit": "🚪 나가기",
   "lobby.end_game": "✕ 게임 종료",

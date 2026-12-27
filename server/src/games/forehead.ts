@@ -9,6 +9,8 @@ import { resolveDeck, deckLabel, type DeckConfig } from "../decks";
 
 const TURN_MS = 45_000;
 const VOTE_MS = 12_000;
+/** כמה מחכים בשלב ההנחה לטלפון שהתנתק לפני שמתחילים בלעדיו */
+const LEAVE_GRACE_MS = 10_000;
 
 export function createForehead(ctx: GameCtx): GameInstance {
   const chosen = resolveDeck((ctx.config ?? {}) as DeckConfig, ctx.lang);
@@ -22,7 +24,7 @@ export function createForehead(ctx: GameCtx): GameInstance {
   const peeks = new Map<string, number>(); // מי נתפס מציץ וכמה — לתואר "נתפס מציץ 🐀"
   let order: string[] = [...players].sort(() => Math.random() - 0.5);
   let turnIdx = -1;
-  let stage: "placing" | "playing" | "voting" | "done" = "placing";
+  let stage: "placing" | "starting" | "playing" | "voting" | "judged" | "done" = "placing";
   let voterPid = ""; // מי מנחש כרגע
   let turnTimer: NodeJS.Timeout | undefined;
   let rank = 0;
@@ -36,6 +38,24 @@ export function createForehead(ctx: GameCtx): GameInstance {
   }
 
   function activePlayers() { return order.filter((p) => !saved.has(p)); }
+  /** התנתק ולא חזר תוך זמן החסד — מפסיקים לחכות לו בשלב ההנחה */
+  const gone = new Set<string>();
+  const online = (pid: string) => ctx.participants().some((p) => p.id === pid && p.connected);
+
+  /**
+   * מתחילים כשכל מי שמחובר הניח את הטלפון. מי שהתנתק או עזב לא מעכב —
+   * קודם חיכינו לו לנצח, והמשחק לא התחיל. חזר? הוא במשחק ומקבל את התור שלו.
+   */
+  const expected = () => order.filter((p) => !gone.has(p));
+  function maybeBegin() {
+    if (stage !== "placing") return;
+    const waiting = expected();
+    if (waiting.length < 2 || !waiting.every((p) => placed.has(p))) return;
+    stage = "starting";
+    ctx.cue(1000, { a: "fh_begin" });
+    ctx.timer(1000, nextTurn);
+  }
+  const sendPlaced = () => ctx.broadcast({ a: "fh_wait_placed", placed: expected().filter((p) => placed.has(p)), total: expected().length });
 
   function nextTurn() {
     if (stage === "done") return;
@@ -43,9 +63,10 @@ export function createForehead(ctx: GameCtx): GameInstance {
     votes.clear();
     const active = activePlayers();
     if (active.length <= 1) return finish();
-    // מתקדמים לתור הבא בין הפעילים
-    turnIdx = (turnIdx + 1) % order.length;
-    while (saved.has(order[turnIdx])) turnIdx = (turnIdx + 1) % order.length;
+    // מתקדמים לתור הבא בין הפעילים, ומדלגים על מי שהטלפון שלו מנותק — אחרת כל סיבוב מחכה לו 45 שניות. אם אף אחד לא מחובר, לא מדלגים.
+    const skipOffline = active.some(online);
+    do turnIdx = (turnIdx + 1) % order.length;
+    while (saved.has(order[turnIdx]) || (skipOffline && !online(order[turnIdx])));
     const pid = order[turnIdx];
     const until = ctx.now() + TURN_MS;
     stageUntil = until;
@@ -71,6 +92,7 @@ export function createForehead(ctx: GameCtx): GameInstance {
 
   function resolveVote() {
     if (stage !== "voting") return;
+    stage = "judged"; // הצבעה מאוחרת לא שופטת שוב את אותו ניחוש
     const yes = [...votes.values()].filter(Boolean).length;
     const no = votes.size - yes;
     const correct = yes > no;
@@ -85,12 +107,13 @@ export function createForehead(ctx: GameCtx): GameInstance {
     } else {
       ctx.broadcast({ a: "fh_wrong", pid });
     }
-    ctx.timer(2000, nextTurn);
+    clearTimeout(turnTimer!);
+    turnTimer = ctx.timer(2000, nextTurn);
   }
 
   function finish() {
     stage = "done";
-    const loser = activePlayers()[0];
+    const loser = saved.size ? activePlayers()[0] : undefined; // כולם עזבו לפני ההתחלה? אין ליצן
     const winner = [...saved][0]; // הראשון שניצל
     const scores: Record<string, number> = {};
     [...saved].forEach((pid, i) => (scores[pid] = saved.size - i));
@@ -113,17 +136,13 @@ export function createForehead(ctx: GameCtx): GameInstance {
         case "fh_placed":
           if (stage !== "placing") return;
           placed.add(pid);
-          ctx.broadcast({ a: "fh_wait_placed", placed: [...placed], total: players.length });
-          if (placed.size === players.length) {
-            // כולם על המצח — פתיחה מסונכרנת בעוד שנייה
-            ctx.cue(1000, { a: "fh_begin" });
-            ctx.timer(1000, nextTurn);
-          }
+          sendPlaced();
+          maybeBegin(); // כולם על המצח — פתיחה מסונכרנת בעוד שנייה
           return;
         case "fh_removed":
           if (stage === "placing") {
             placed.delete(pid);
-            ctx.broadcast({ a: "fh_wait_placed", placed: [...placed], total: players.length });
+            sendPlaced();
           }
           return;
         case "fh_guess":
@@ -133,7 +152,8 @@ export function createForehead(ctx: GameCtx): GameInstance {
         case "fh_vote":
           if (stage === "voting" && pid !== voterPid && !votes.has(pid)) {
             votes.set(pid, m.ok);
-            const voters = ctx.connectedPlayers().filter((p) => p.id !== voterPid).length;
+            // רק מי שבמשחק — מי שהצטרף באמצע רואה מסך המתנה ולא יכול להצביע
+            const voters = order.filter((p) => p !== voterPid && online(p)).length;
             if (votes.size >= voters) resolveVote();
           }
           return;
@@ -150,11 +170,12 @@ export function createForehead(ctx: GameCtx): GameInstance {
     onRejoin(pid: string) {
       const card = cards.get(pid);
       if (!card) return;
+      gone.delete(pid);
       ctx.sendTo(pid, { a: "fh_deal", card, deckName: deckLabel("forehead", chosen) });
       // משחזרים את מי שכבר ניצל
       for (const s of saved) ctx.sendTo(pid, { a: "fh_saved", pid: s, rank: 0, card: cards.get(s) ?? "" });
       if (stage === "placing") {
-        ctx.sendTo(pid, { a: "fh_wait_placed", placed: [...placed], total: players.length });
+        sendPlaced();
       } else if (stage === "playing") {
         ctx.sendTo(pid, { a: "fh_begin" });
         ctx.sendTo(pid, { a: "fh_turn", pid: order[turnIdx], until: stageUntil });
@@ -165,14 +186,28 @@ export function createForehead(ctx: GameCtx): GameInstance {
 
     onLeave(pid: string, permanent?: boolean) {
       // ניתוק רגעי לא מוחק את "הנחתי על המצח" — אחרת מי שחזר נאלץ להניח שוב והשלב נתקע
-      if (permanent) placed.delete(pid);
+      const hisTurn = (stage === "playing" && order[turnIdx] === pid) || (stage === "voting" && voterPid === pid);
+      if (permanent) {
+        placed.delete(pid);
+        // יוצא מהסדר לגמרי. מצביעים על הקודם לו, כדי שהתור הבא יהיה של מי שאחריו
+        const i = order.indexOf(pid);
+        if (i >= 0) { order = order.filter((p) => p !== pid); if (i <= turnIdx) turnIdx -= 1; }
+      }
       if (stage === "placing") {
-        ctx.broadcast({ a: "fh_wait_placed", placed: [...placed], total: players.length });
-      } else if (stage === "playing" && order[turnIdx] === pid) {
-        nextTurn();
-      } else if (stage === "voting" && voterPid === pid) {
+        // בעזיבה מרצון ההודעה מגיעה לפני שהשחקן נמחק מהחדר, אבל הוא כבר לא ב-order
+        if (order.length < 2) return finish();
+        sendPlaced();
+        if (permanent) return maybeBegin();
+        // ניתוק: מסך שננעל לרגע לא מוציא אף אחד. לא חזר — ממשיכים בלי לחכות לו
+        ctx.timer(LEAVE_GRACE_MS, () => {
+          if (stage !== "placing" || online(pid)) return;
+          gone.add(pid); sendPlaced(); maybeBegin();
+        });
+      } else if (hisTurn) {
         stage = "playing";
         nextTurn();
+      } else if (stage === "playing" && activePlayers().length <= 1) {
+        finish();
       }
     },
 

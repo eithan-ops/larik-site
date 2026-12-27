@@ -161,6 +161,7 @@ export function createUndercover(ctx: GameCtx): GameInstance {
     order = shuffle(players);            // מגרילים מחדש כל סיבוב — הראשון תמיד בעמדת נחיתות
     turnIdx = 0;
 
+    ctx.roundStart();
     // אותה הודעה, אותה צורה, אצל כולם
     for (const pid of players) sendRole(pid);
     setPhase("deal");

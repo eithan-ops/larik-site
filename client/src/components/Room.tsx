@@ -6,6 +6,7 @@ import { Connection, defaultServerUrl, savedPid } from "../lib/connection";
 import { unlockAudio, Sfx, vibrate } from "../lib/audio";
 import { armPhone } from "../lib/sensors";
 import { track, trackOnce, entrySource, bumpGamesTotal } from "../lib/analytics";
+import { createGameTracker } from "../lib/gameTrack";
 import { setGround } from "../lib/ground";
 import { createLossWatch, osFamily } from "../lib/netLoss";
 import QRCodeView from "./QRCodeView";
@@ -16,6 +17,9 @@ import { t, lt, has, gameText, optText, roomUrl, currentLang } from "../lib/loca
 import { useNs } from "../lib/useNs";
 import { PACK_CAT, type PackDraft } from "../../../shared/pack";
 import PackEditor, { PackEntry, resolvePack } from "./PackEditor";
+
+/** המשחק שהמכשיר הזה סופר כרגע — כדי שרענון באמצע לא ייספר כמשחק חדש */
+const RUN_KEY = "larik-ga-run";
 
 const OS = typeof navigator === "undefined" ? "other" : osFamily(navigator.userAgent);
 
@@ -45,6 +49,7 @@ export default function Room({ code }: { code: string }) {
   // חפיסה אישית: הטיוטה חיה כאן ובזיכרון החדר בשרת בלבד — לא באחסון של הטלפון
   const [packDraft, setPackDraft] = useState<PackDraft | null>(null);
   const [packOpen, setPackOpen] = useState(false);
+  const [canRetry, setCanRetry] = useState(false); // לא הגענו לשרת — לעומת חדר שלא קיים
   const connRef = useRef<Connection | null>(null);
   const lossRef = useRef<ReturnType<typeof createLossWatch> | null>(null);
   const roomRef = useRef<RoomSnapshot | null>(null);
@@ -95,10 +100,16 @@ export default function Room({ code }: { code: string }) {
       // מה שכבר כתוב כאן חדש ממה שהשרת זוכר (המשכנו לכתוב בזמן ניתוק) — לא דורסים
       onPack: (d) => setPackDraft((cur) => cur ?? d),
       // שגיאה לפני שנכנסנו לחדר (קוד שגוי / חדר שנסגר) = מסך שגיאה עם דרך חזרה, לא ספינר נצחי
-      onError: (m) => {
+      onError: (m, reason) => {
         const txt = lt(m); // מפתח+פרמטרים מהשרת → טקסט בשפת הטלפון
-        if (!roomRef.current) { track("join_failed", { via: entrySource(), reason: typeof m === "string" ? (m || "not_found") : m.k, os: OS }); setFatal(txt || t("lobby.room_not_found")); }
+        if (!roomRef.current) { track("join_failed", { via: entrySource(), reason: reason || (typeof m === "string" ? (m || "not_found") : m.k), os: OS }); setFatal(txt || t("lobby.room_not_found")); }
         else showToast(txt);
+      },
+      // הרשת נפלה בדיוק בהצטרפות וגם הניסיונות החוזרים נכשלו: קודם המסך נשאר על "מתחבר…" לנצח ולא נספר
+      onGiveUp: () => {
+        if (roomRef.current) return;
+        track("join_failed", { via: entrySource(), reason: "no_connection", os: OS });
+        setCanRetry(true); setFatal(t("deck.err_net"));
       },
       onStatus: (s) => {
         // ניתוק אחרי שכבר היינו בפנים: חזרה תוך 15 שניות = connection_recovered, אחרת connection_lost (פעם אחת לחדר)
@@ -119,45 +130,15 @@ export default function Room({ code }: { code: string }) {
   const phase = room?.phase;
   useEffect(() => { if (phase !== "game") hub.reset(); }, [phase, hub]);
 
-  /* ---- אנליטיקה אחידה לכל המשחקים — לפי מעבר שלב שהשרת אישר ----
-   * game_selected (מארח) · game_started · game_ended (+room_completed למארח) · game_aborted.
+  /* ---- אנליטיקה אחידה לכל המשחקים — לפי מעבר שלב שהשרת אישר (lib/gameTrack.ts) ----
    * אין צורך בקוד בתוך אף משחק: כל משחק חדש נמדד אוטומטית. */
-  const ga = useRef<{ phase?: string; gameId?: string; startedAt: number; players: number; inGame: boolean }>({ startedAt: 0, players: 0, inGame: false });
-  useEffect(() => {
-    if (!room || !me) return;
-    const g = ga.current;
-    const prev = g.phase;
-    const role = me === room.hostId ? "host" : "guest";
-    const gameNo = (room.ceremony?.gamesPlayed ?? 0);
-    if (room.phase === "game" && prev !== "game" && room.gameId) {
-      const inGame = !room.gamePids || room.gamePids.includes(me);
-      g.startedAt = Date.now(); g.players = room.gamePids?.length ?? room.players.filter((p) => p.connected).length; g.inGame = inGame; g.gameId = room.gameId;
-      if (inGame) track("game_started", { game_id: room.gameId, role, players: g.players, game_no: gameNo + 1 });
-    } else if (prev === "game" && room.phase !== "game" && g.gameId) {
-      const duration_s = Math.round((Date.now() - g.startedAt) / 1000);
-      if (room.phase === "ceremony" && room.ceremony) {
-        const c = room.ceremony;
-        const won = c.winnerIds?.includes(me) || c.winnerId === me;
-        const result = won ? "won" : c.loserId === me ? "lost" : "played";
-        const params = { game_id: g.gameId, role, players: g.players, duration_s, game_no: c.gamesPlayed ?? gameNo, result };
-        if (g.inGame) { track("game_ended", params); bumpGamesTotal(); }
-        // אירוע-חדר יחיד (רק המארח) — זה ה-Key Event ל-Google Ads: "חדר שסיים משחק"
-        if (role === "host") track("room_completed", params);
-      } else if (g.inGame && room.phase === "lobby" && (room.gameRounds ?? 0) > 0) {
-        // משחקי סבבים בלי סוף מובנה (המתחזה ודומיו): המארח חזר ללובי אחרי סבב שלם לפחות = סיום, לא נטישה
-        const params = { game_id: g.gameId, role, players: g.players, duration_s, game_no: gameNo + 1, result: "played", end: "host_return", rounds: room.gameRounds ?? 0 };
-        track("game_ended", params); bumpGamesTotal();
-        if (role === "host") track("room_completed", params);
-      } else if (g.inGame) {
-        track("game_aborted", { game_id: g.gameId, role, players: g.players, duration_s });
-      }
-      g.inGame = false;
-    } else if (room.phase === "lobby" && role === "host" && room.gameId && room.gameId !== g.gameId) {
-      track("game_selected", { game_id: room.gameId, players: room.players.filter((p) => p.connected).length });
-    }
-    if (room.phase === "lobby") g.gameId = room.gameId;
-    g.phase = room.phase;
-  }, [room, me]);
+  const tracker = useMemo(() => createGameTracker(code, {
+    fire: track,
+    finished: bumpGamesTotal,
+    load: () => localStorage.getItem(RUN_KEY),
+    save: (v) => { try { if (v) localStorage.setItem(RUN_KEY, v); else localStorage.removeItem(RUN_KEY); } catch { /* מצב פרטי */ } },
+  }), [code]);
+  useEffect(() => { if (room && me) tracker.update(room, me); }, [room, me, tracker]);
 
   // הרקע נגזר מהרגע, לא מהגדרה: לובי = מדבקות נייר על דיו,
   // משחק = הכול כהה (קריאוּת), טקס = אור מלא (הדרמה של סוף הערב).
@@ -252,7 +233,13 @@ export default function Room({ code }: { code: string }) {
         <div style={{ fontSize: 64 }}>🕳️</div>
         <h1 style={{ margin: "12px 0 6px" }}>{t("lobby.oops")}</h1>
         <p className="sub" style={{ marginBottom: 24 }}>{fatal}</p>
-        <button className="btn" style={{ maxWidth: 300, margin: "0 auto" }} onClick={() => navigate("/")}>
+        {canRetry && (
+          <button className="btn gold" style={{ maxWidth: 300, margin: "0 auto 12px" }}
+            onClick={() => { setCanRetry(false); setFatal(""); connRef.current?.close(); armAndJoin(); }}>
+            {t("lobby.retry")}
+          </button>
+        )}
+        <button className={canRetry ? "btn ghost" : "btn"} style={{ maxWidth: 300, margin: "0 auto" }} onClick={() => navigate("/")}>
           {t("lobby.home")}
         </button>
       </main>
@@ -270,6 +257,7 @@ export default function Room({ code }: { code: string }) {
 
   function leaveRoom() {
     track("room_left", { role: isHost ? "host" : "guest", phase: room?.phase ?? "", game_id: room?.gameId ?? "" });
+    tracker.left(isHost ? "host" : "guest");
     leavingRef.current = true;
     conn.send({ t: "leave" });
     conn.close();

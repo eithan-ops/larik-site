@@ -38,6 +38,7 @@
   "lobby.oops": "おっと！",
   "lobby.room_not_found": "部屋が見つからない",
   "lobby.home": "🏠 ホームへ",
+  "lobby.retry": "もう一度試す",
   "lobby.connecting_to": "部屋 {code} に接続中...",
   "lobby.exit": "🚪 退出",
   "lobby.end_game": "✕ ゲーム終了",

@@ -38,6 +38,7 @@
   "lobby.oops": "أوبس!",
   "lobby.room_not_found": "الغرفة غير موجودة",
   "lobby.home": "🏠 الصفحة الرئيسية",
+  "lobby.retry": "حاول مرة أخرى",
   "lobby.connecting_to": "نتصل بالغرفة {code}...",
   "lobby.exit": "🚪 خروج",
   "lobby.end_game": "✕ إنهاء اللعبة",
