@@ -38,6 +38,7 @@
   "lobby.oops": "Ops!",
   "lobby.room_not_found": "Sala não encontrada",
   "lobby.home": "🏠 Início",
+  "lobby.retry": "Tentar de novo",
   "lobby.connecting_to": "Conectando à sala {code}...",
   "lobby.exit": "🚪 Sair",
   "lobby.end_game": "✕ Encerrar jogo",

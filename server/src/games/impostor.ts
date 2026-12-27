@@ -21,7 +21,15 @@ export function createImpostor(ctx: GameCtx): GameInstance {
   let over = false;
 
   const isHost = (pid: string) => ctx.players().find((p) => p.id === pid)?.isHost === true;
-  const alive = () => ctx.participants().filter((p) => p.connected).map((p) => p.id);
+  /**
+   * מי משחק בסיבוב: המחוברים כרגע. אם כמעט כולם עם מסך נעול (שמו את הטלפון על השולחן),
+   * מחלקים לכל המשתתפים — מי שיחזור יקבל את הקלף שלו ב-onRejoin. קודם הכפתור פשוט לא עשה כלום.
+   */
+  const alive = () => {
+    const all = ctx.participants();
+    const on = all.filter((p) => p.connected);
+    return (on.length >= 3 ? on : all).map((p) => p.id);
+  };
 
   function pickWord(): string {
     const fresh = WORDS.filter((w) => !usedWords.has(w));
@@ -41,6 +49,7 @@ export function createImpostor(ctx: GameCtx): GameInstance {
     // מתחזה חדש — מנסים לא לחזור על הקודם
     const candidates = players.filter((p) => p !== impostor);
     impostor = (candidates.length ? candidates : players)[Math.floor(Math.random() * (candidates.length ? candidates.length : players.length))];
+    ctx.roundStart();
     for (const pid of players) sendRole(pid);
     // המתחזה לא נגמר ב-end(), אז הוא מדווח עובדות תוך כדי — אחרת לא היה מזין תארים
     ctx.reportFacts({ [impostor]: { impostorRounds: 1 } });

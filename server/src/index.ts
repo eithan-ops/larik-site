@@ -558,7 +558,7 @@ wss.on("connection", (ws, req) => {
     console.log(`[ws] revived room ${code} after restart`);
   }
   if (!room) {
-    ws.send(JSON.stringify({ t: "error", msg: { k: "err.room_gone" } }));
+    ws.send(JSON.stringify({ t: "error", msg: { k: "err.room_gone" }, reason: code.length < 3 ? "bad_code" : manager.wasClosed(code) ? "room_closed" : "wrong_code" }));
     ws.close();
     return;
   }

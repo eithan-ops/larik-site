@@ -38,6 +38,7 @@
   "lobby.oops": "אופס!",
   "lobby.room_not_found": "החדר לא נמצא",
   "lobby.home": "🏠 לדף הבית",
+  "lobby.retry": "נסו שוב",
   "lobby.connecting_to": "מתחבר לחדר {code}...",
   "lobby.exit": "🚪 יציאה",
   "lobby.end_game": "✕ סיום משחק",

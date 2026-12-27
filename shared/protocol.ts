@@ -134,6 +134,10 @@ export interface RoomSnapshot {
   /** כמה סבבים הושלמו במשחק האחרון (ctx.roundDone). נשמר גם אחרי חזרה ללובי —
    *  כך האנליטיקה יודעת שמארח שחזר ללובי אחרי סבב שלם "סיים" ולא "נטש". */
   gameRounds?: number;
+  /** כמה סבבים התחילו (ctx.roundStart) — רק במשחקים שנמדדים סבב-סבב (המתחזה ודומיו). חסר = המשחק כולו הוא יחידת המדידה */
+  roundsStarted?: number;
+  /** מזהה הריצה האחרונה = זמן-שרת של ההתחלה. טלפון שרענן באמצע יודע שזה אותו משחק ולא סופר אותו שוב */
+  gameRun?: number;
 }
 
 /* ---- לקוח → שרת ---- */
@@ -158,7 +162,8 @@ export type ServerMsg =
   | { t: "room"; room: RoomSnapshot }
   | { t: "game"; d: GameServerMsg } // אירוע משחק מיידי
   | { t: "cue"; at: number; d: GameServerMsg } // אירוע מתוזמן: לבצע בזמן-שרת at
-  | { t: "error"; msg: LText };
+  /** reason = סוג הכישלון, למדידה בלבד (room_closed / wrong_code / bad_code) — בלי קוד החדר ובלי מזהים */
+  | { t: "error"; msg: LText; reason?: string };
 
 /* ---- הודעות משחק (מזוהות לפי a) ---- */
 // על המצח
